@@ -17,7 +17,7 @@ import "./styles/shop-integrations.css";
 function routeFor(hash) {
   if (hash === "#/profile") return "profile";
   if (hash === "#/admin" || hash === "#/monitoring") return "dashboard";
-  if (hash === "#/chat" || hash === "#/login" || hash.startsWith("#/login?")) return "chat";
+  if (hash === "#/chat" || hash === "#/chat?focus=1" || hash === "#/login" || hash.startsWith("#/login?")) return "chat";
   if (hash === "#/wishlist") return "wishlist";
   if (hash === "#/cart") return "cart";
   if (hash === "#/orders" || /^#\/orders\/[A-Za-z0-9_-]{1,80}$/.test(hash)) return "orders";
@@ -26,10 +26,10 @@ function routeFor(hash) {
 function afterLogin(hash) {
   if (hash.startsWith("#/login?")) {
     const next = new URLSearchParams(hash.slice(hash.indexOf("?") + 1)).get("next") || "";
-    if (["#/", "#/wishlist", "#/cart", "#/profile", "#/orders", "#/chat"].includes(next) ||
+    if (["#/", "#/wishlist", "#/cart", "#/profile", "#/orders", "#/chat", "#/chat?focus=1"].includes(next) ||
         /^#\/orders\/[A-Za-z0-9_-]{1,80}$/.test(next)) return next;
   }
-  return ["profile", "wishlist", "cart", "orders"].includes(routeFor(hash)) ? hash : "#/chat";
+  return (hash === "#/chat?focus=1" || ["profile", "wishlist", "cart", "orders"].includes(routeFor(hash))) ? hash : "#/chat";
 }
 
 function App() {
@@ -80,7 +80,7 @@ function App() {
       sessionProblem ? <main className="page"><p className="error" role="alert">{t("Could not load your account.","تعذّر تحميل الحساب.")}</p>
         <button type="button" className="secondary" onClick={loadSession}>{t("Try again","جرّب تاني")}</button></main> :
       user ? (page==="profile" ? <ProfilePage key={user.sub} user={user} onSaved={updated => setUser(current => current?.sub === updated.sub ? updated : current)} /> :
-        isShop ? <ShopPage page={page} orderId={orderId} /> : <UserPage user={user} />) :
+        isShop ? <ShopPage page={page} orderId={orderId} /> : <UserPage user={user} focusComposer={hash === "#/chat?focus=1"} />) :
         <LoginPage onLogin={handleLogin} purpose={isShop ? page : undefined} />}
   </ShopProvider>;
 }

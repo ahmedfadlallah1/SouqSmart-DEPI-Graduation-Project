@@ -69,7 +69,7 @@ function MessageText({ value, className }) {
   })}</p>;
 }
 
-export default function ChatWindow({ userId }) {
+export default function ChatWindow({ userId, focusComposer }) {
   const { t, ar, issue } = usePrefs();
   const newTitle = t("New chat","محادثة جديدة");
   const historyTitle = t("Chat history","سجل المحادثات");
@@ -91,6 +91,11 @@ export default function ChatWindow({ userId }) {
   const toggle = useRef(null);
   const sidebar = useRef(null);
   const writer = useRef(null);
+  useEffect(() => {
+    if (!focusComposer) return;
+    const frame = requestAnimationFrame(() => writer.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [focusComposer]);
   const feed = useRef(null);
   const drafts = useRef(new Map(savedDrafts.entries));
   const unsaved = useRef(savedDrafts.pending ?? (sessions.active ? null : threadId));

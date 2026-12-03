@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
 import AccountMenu from "./AccountMenu.jsx";
@@ -6,6 +7,17 @@ import { useShop } from "../shop.jsx";
 export default function AppHeader({ active, user, admin, onLogout }) {
   const { t, language, theme, setLanguage, setTheme } = usePrefs();
   const {cart} = useShop();
+  const header = useRef(null);
+  useLayoutEffect(() => {
+    const element = header.current;
+    if (!element) return;
+    const sheet = document.documentElement.style;
+    const updateOffset = () => sheet.setProperty("--catalog-scroll-offset", Math.ceil(element.getBoundingClientRect().height + 10) + "px");
+    const observer = new ResizeObserver(updateOffset);
+    observer.observe(element);
+    updateOffset();
+    return () => {observer.disconnect(); sheet.removeProperty("--catalog-scroll-offset");};
+  }, []);
   const { nf } = usePrefs();
   const shortcuts = [
     ["wishlist", t("Wishlist","المفضلة"), "heart"],
@@ -18,7 +30,7 @@ export default function AppHeader({ active, user, admin, onLogout }) {
     ["dashboard", admin ? t("Dashboard", "لوحة المتابعة") : t("Admin sign-in", "دخول الإدارة"), "#/admin"],
   ];
   const themeLabel = theme === "dark" ? t("Switch to light mode", "التبديل للوضع الفاتح") : t("Switch to dark mode", "التبديل للوضع الداكن");
-  return <header className="topbar"><div className="site-header">
+  return <header className="topbar" ref={header}><div className="site-header">
     <a href="#/" className="site-brand" aria-label="SouqSmart"><span className="brand-icon"><Icon name="logo" /></span>
       <strong dir="ltr">SouqSmart</strong>
     </a>

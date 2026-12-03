@@ -1,11 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchProducts } from "../api.js";
 import ProductCard from "../components/ProductCard.jsx";
 import { addToBasket, Basket, useBasket } from "../components/Basket.jsx";
 import Icon from "../components/Icon.jsx";
 import { usePrefs, useStored } from "../preferences.jsx";
 
-const defaults = { category:"", minimum:"", maximum:"", order:"price-low" };
+import "../styles/home.css";
+
+const categories = [
+  {key:"phones", icon:"phone", file:"souq-8.jpg", en:"Phones", ar:"موبايلات"},
+  {key:"laptops", icon:"laptop", file:"souq-18.jpg", en:"Laptops", ar:"لابتوبات"},
+  {key:"headphones", icon:"headphones", file:"souq-28.jpg", en:"Headphones", ar:"سماعات"},
+];
+const asset = (path) => import.meta.env.BASE_URL + path;
+function heroAsset(theme, size) {
+  return asset("home-media/hero-" + (theme === "light" ? "light-" : "") + size + ".webp");
+}
+const defaults = { minimum:"", maximum:"", order:"price-low" };
 function numeric(raw) {
   const value = raw.trim().replace(/[٠-٩]/g,d => String(d.charCodeAt(0)-0x660))
     .replace(/[۰-۹]/g,d => String(d.charCodeAt(0)-0x6f0)).replace(/[,٬\s]/g,"").replace(/٫/g,".");
@@ -13,15 +24,51 @@ function numeric(raw) {
 }
 
 export default function IndexPage() {
-  const { t, label, nf, issue } = usePrefs();
+  const { t, label, nf, issue, theme } = usePrefs();
+  useEffect(() => {
+    const preloadOtherTheme = () => {
+      const image = new Image();
+      image.fetchPriority = "low";
+      const size = window.matchMedia("(max-width: 740px)").matches ? "mobile" : "desktop";
+      image.src = heroAsset(theme === "dark" ? "light" : "dark", size);
+    };
+    // Defer the alternate image so the visible banner always has priority.
+    if (window.requestIdleCallback) {
+      const task = window.requestIdleCallback(preloadOtherTheme, {timeout: 1500});
+      return () => window.cancelIdleCallback(task);
+    }
+    const task = window.setTimeout(preloadOtherTheme, 250);
+    return () => window.clearTimeout(task);
+  }, [theme]);
   const basket = useBasket();
   const [products,setProducts] = useState([]);
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState(null);
   const [retry,setRetry] = useState(0);
   const [filters,setFilters] = useStored("souqsmart:catalog-filters",defaults);
-  const { category,minimum,maximum,order } = {...defaults,...filters};
-  function change(key,value) { setFilters(old => ({...defaults,...old,[key]:value})); }
+  // A new catalog visit starts at All products; only prices and sorting persist.
+  const [category,setCategory] = useState("");
+  const { minimum,maximum,order } = {...defaults,...filters};
+  function change(key,value) {
+    setFilters(old => {
+      const {minimum,maximum,order} = {...defaults,...old};
+      return {minimum,maximum,order,[key]:value};
+    });
+  }
+
+  const results = useRef(null);
+  const grid = useRef(null);
+  function reveal(ref) {
+    requestAnimationFrame(() => {
+      const target = ref.current || results.current;
+      target?.focus({ preventScroll:true });
+      target?.scrollIntoView({block:"start", behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+    });
+  }
+  function chooseCategory(key) {
+    setCategory(current => current === key ? "" : key);
+    reveal(results);
+  }
 
   useEffect(() => {
     let live = true, timer;
@@ -48,15 +95,44 @@ export default function IndexPage() {
   const selected = Object.fromEntries(basket.items.map(item => [item.category,item.id]));
 
   return <main className="page catalog-page">
-    <section className="page-intro catalog-intro">
-      <div><span className="eyebrow">{t("Electronics catalog","كتالوج الإلكترونيات")}</span>
-        <h1>{t("Products","المنتجات")}</h1>
-        <p>{t("Explore phones, laptops and headphones. Compare what matters to you.","استكشف الموبايلات واللابتوبات والسماعات وقارن المواصفات اللي تهمك.")}</p></div>
-      <a className="button-link primary" href="#/chat"><Icon name="chat" size={18} />{t("Ask the shopping assistant","اسأل مساعد التسوّق")}</a>
+    <section className="home-hero" aria-labelledby="home-title">
+      <picture key={theme} className="home-hero-art" aria-hidden="true">
+        <source media="(max-width: 740px)" srcSet={heroAsset(theme, "mobile")} />
+        <img src={heroAsset(theme, "desktop")} alt="" fetchPriority="high" />
+      </picture>
+      <div className="home-hero-content">
+        <span className="home-hero-brand">SouqSmart</span>
+        <h1 id="home-title">{t("Which device fits your budget?","إيه الجهاز المناسب لميزانيتك؟")}</h1>
+        <p>{t("Compare phones, laptops and headphones, or ask the assistant what suits you.","قارن الموبايلات واللابتوبات والسماعات، أو اسأل المساعد عن اللي يناسبك")}</p>
+        <div className="home-hero-actions">
+          <a className="button-link primary" href="#/chat?focus=1"><Icon name="chat" size={18} />{t("Ask the shopping assistant","اسأل مساعد التسوق")}</a>
+          <button type="button" onClick={()=>reveal(grid)}>{t("Browse products","تصفّح المنتجات")}</button>
+        </div>
+      </div>
     </section>
+    <section className="home-categories" aria-labelledby="category-title">
+      <h2 id="category-title">{t("Shop by category","تسوّق حسب الفئة")}</h2>
+      <div className="home-category-grid">
+        {categories.map(({key,icon,file,en,ar}) => <button type="button" key={key} aria-pressed={category===key}
+          className="home-category" onClick={()=>chooseCategory(key)}>
+          <span className="home-category-image" aria-hidden="true">
+            <Icon name={icon} size={28} />
+            <img src={asset("product-media/"+file)} alt="" decoding="async" onError={event=>{event.currentTarget.hidden=true;}}/>
+          </span>
+          <span>{t(en,ar)}</span>
+        </button>)}
+      </div>
+    </section>
+    <section className="home-results" ref={results} tabIndex={-1} aria-labelledby="catalog-title">
+      <div className="home-results-heading">
+        <h2 id="catalog-title">{t("Products","المنتجات")}</h2>
+        <button type="button" className="secondary home-all-products" aria-pressed={!category} onClick={()=>chooseCategory("")}>
+          {t("All products","كل المنتجات")}
+        </button>
+      </div>
     <div className="catalog-controls">
       <div className="filters catalog-filters">
-        <label><span className="filter-label-icon"><Icon name={({phones:"phone",laptops:"laptop",headphones:"headphones"})[category] ?? "logo"} size={16} />{t("Category","الفئة")}</span><select value={category} onChange={e=>change("category",e.target.value)}>
+        <label><span className="filter-label-icon"><Icon name={({phones:"phone",laptops:"laptop",headphones:"headphones"})[category] ?? "logo"} size={16} />{t("Category","الفئة")}</span><select value={category} onChange={e=>setCategory(e.target.value)}>
           <option value="">{t("All categories","كل الفئات")}</option>
           {["phones","laptops","headphones"].map(key => <option key={key} value={key}>{label(key)}</option>)}
         </select></label>
@@ -67,7 +143,7 @@ export default function IndexPage() {
           <option value="price-high">{t("Price: high to low","السعر: الأعلى أولًا")}</option>
         </select></label>
         <div className="filter-result"><span role="status">{!loading && !invalid && !error ? t(nf(matches.length)+" results",nf(matches.length)+" نتيجة") : " "}</span>
-          {(category || minimum || maximum || order!=="price-low") && <button type="button" className="secondary" onClick={()=>setFilters(defaults)}>{t("Clear","مسح الفلاتر")}</button>}</div>
+          {(category || minimum || maximum || order!=="price-low") && <button type="button" className="secondary" onClick={()=>{setCategory(""); setFilters(defaults);}}>{t("Clear","مسح الفلاتر")}</button>}</div>
       </div>
       <Basket />
     </div>
@@ -75,8 +151,9 @@ export default function IndexPage() {
     {loading && <p className="empty-state" role="status">{t("Loading products…","جاري تحميل المنتجات…")}</p>}
     {error && <div className="empty-state" role="alert"><p>{issue(error)}</p>
       <button type="button" onClick={()=>setRetry(n=>n+1)}>{t("Try again","حاول تاني")}</button></div>}
-    {!loading && !error && !invalid && (matches.length ? <div className="cards catalog-grid">{matches.map(product =>
+    {!loading && !error && !invalid && (matches.length ? <div className="cards catalog-grid home-product-grid" ref={grid} tabIndex={-1} role="group" aria-labelledby="catalog-title">{matches.map(product =>
       <ProductCard key={product.id} product={product} selectedId={selected[product.category]} onAdd={()=>addToBasket(product)} />)}</div> :
       <p className="empty-state">{t("No products match these filters.","مفيش منتجات مطابقة للفلاتر.")}</p>)}
+    </section>
   </main>;
 }
