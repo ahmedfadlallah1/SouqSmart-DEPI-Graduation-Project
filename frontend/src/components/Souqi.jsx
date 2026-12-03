@@ -2,17 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
 import "../styles/souqi.css";
 
-const welcomeKey = "souqsmart:souqi-welcomed:v2";
-let welcomedWithoutStorage = false;
-function isFirstVisit() {
-  try { return !window.sessionStorage.getItem(welcomeKey); }
-  catch { return !welcomedWithoutStorage; }
-}
-function rememberVisit() {
-  welcomedWithoutStorage = true;
-  try { window.sessionStorage.setItem(welcomeKey, "1"); }
-  catch { /* Storage can be blocked; the in-memory flag still works during navigation. */ }
-}
+let greetedThisPageLoad = false;
 
 function SouqiArt({ arm }) {
   const id = useId();
@@ -50,10 +40,9 @@ function SouqiArt({ arm }) {
 
 export default function Souqi() {
   const { t } = usePrefs();
-  const [firstVisit] = useState(isFirstVisit);
-  const [open, setOpen] = useState(firstVisit);
-  const [peeking, setPeeking] = useState(() => firstVisit && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const greetFromAbove = useRef(peeking);
+  const [open, setOpen] = useState(false);
+  const [peeking, setPeeking] = useState(false);
+  const greetFromAbove = useRef(!greetedThisPageLoad);
   const [manual, setManual] = useState(false);
   const trigger = useRef(null);
   const arm = useRef(null);
@@ -61,7 +50,6 @@ export default function Souqi() {
   const motion = useRef(null);
   const widget = useRef(null);
   const bubble = useId();
-  useEffect(() => { if (firstVisit) rememberVisit(); }, [firstVisit]);
 
   const wave = useCallback(() => {
     if (document.hidden || motion.current?.matches || !arm.current) return;
@@ -102,7 +90,7 @@ export default function Souqi() {
         }
         if (greetFromAbove.current) {
           greetFromAbove.current = false;
-          introDelay = window.setTimeout(greet, 880);
+          introDelay = window.setTimeout(greet, 1400);
         } else greet();
       });
     }
@@ -160,24 +148,54 @@ export default function Souqi() {
     };
   }, []);
 
+  // Run once per full page load, not once per Chrome tab/session. Don't spend
+  // the greeting in a hidden tab or repeat it when returning from chat.
   useEffect(() => {
-    if (!peeking) return;
-    const startScroll = window.scrollY;
+    if (greetedThisPageLoad) return;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onScroll = () => {
-      if (Math.abs(window.scrollY - startScroll) >= 12) {
+    const startScroll = window.scrollY;
+    let timer;
+    function planGreeting() {
+      window.clearTimeout(timer);
+      if (greetedThisPageLoad) return;
+      if (document.hidden) {
+        greetFromAbove.current = true;
         setPeeking(false);
-        if (!manual) setOpen(false);
+        setOpen(false);
+        return;
       }
-    };
-    const onPreference = () => { if (preference.matches) setPeeking(false); };
+      timer = window.setTimeout(() => {
+        if (greetedThisPageLoad || document.hidden) return;
+        setOpen(true);
+        if (preference.matches) greetedThisPageLoad = true;
+        else setPeeking(true);
+      }, 520);
+    }
+    function yieldToScroll() {
+      if (greetedThisPageLoad || Math.abs(window.scrollY - startScroll) < 12) return;
+      greetedThisPageLoad = true;
+      window.clearTimeout(timer);
+      setPeeking(false);
+      setOpen(false);
+    }
+    function onPreference() {
+      if (!preference.matches) return;
+      if (widget.current?.hasAttribute("data-peek")) {
+        greetedThisPageLoad = true;
+        setPeeking(false);
+      }
+    }
+    document.addEventListener("visibilitychange", planGreeting);
+    window.addEventListener("scroll", yieldToScroll, { passive:true });
     preference.addEventListener("change", onPreference);
-    window.addEventListener("scroll", onScroll, { passive:true });
+    planGreeting();
     return () => {
-      window.removeEventListener("scroll", onScroll);
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", planGreeting);
+      window.removeEventListener("scroll", yieldToScroll);
       preference.removeEventListener("change", onPreference);
     };
-  }, [peeking, manual]);
+  }, []);
 
   // The automatic welcome yields to shopping on narrow screens. A manually
   // opened bubble stays open until the shopper dismisses it.
@@ -194,11 +212,13 @@ export default function Souqi() {
   }, [open, manual]);
 
   function dismiss() {
+    greetedThisPageLoad = true;
     setPeeking(false);
     setOpen(false);
     trigger.current?.focus({ preventScroll:true });
   }
   function showWelcome(event) {
+    greetedThisPageLoad = true;
     if (!event.detail) wave(); // Keyboard and assistive-technology activation.
     setManual(true);
     setOpen(true);
@@ -206,6 +226,7 @@ export default function Souqi() {
   return <div className="souqi-viewport"><aside ref={widget} className="souqi" data-peek={peeking ? "" : undefined}
     onAnimationEnd={event => {
       if (event.target !== event.currentTarget || event.animationName !== "souqi-peek") return;
+      greetedThisPageLoad = true;
       setPeeking(false);
       if (!manual) setOpen(false);
     }} aria-label={t("Souqi, shopping assistant","سوقي، مساعد التسوق")}
@@ -224,7 +245,7 @@ export default function Souqi() {
       </button>
       <p>{t("Hi 👋 I’m Souqi, your shopping assistant. What’s your budget?",
         "أهلًا 👋 أنا سوقي، مساعدك في التسوّق. بتدوّر على جهاز في حدود كام؟")}</p>
-      <a className="souqi-chat" href="#/chat?focus=1">{t("Let’s chat","يلا نتشات")}</a>
+      <a className="souqi-chat" href="#/chat?focus=1" onClick={() => { greetedThisPageLoad = true; }}>{t("Let’s chat","يلا نتشات")}</a>
     </section>
   </aside></div>;
 }
