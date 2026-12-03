@@ -2,6 +2,7 @@ import { useState } from "react";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
 import media from "./productMedia.json";
+import "../styles/product-artwork.css";
 
 const categoryIcon = { phones:"phone", laptops:"laptop", headphones:"headphones" };
 // A stable database ID is primary. Check the identity before displaying the file.
@@ -22,9 +23,9 @@ export default function ProductArtwork({ product, compact = false }) {
   const hasImage = src && failed!==src;
   const category = product.category ?? item?.category;
   return <figure className={"product-art"+(compact?" product-art-compact":"")} data-category={category}
-    data-image-kind={hasImage ? item.kind : "icon"} data-model={product.name}>
+    data-image-kind={hasImage ? item.kind : "icon"} data-stage={hasImage ? item.stage : undefined} data-model={product.name}>
     <div className="product-art-frame">
-      {hasImage ? <img src={src} loading="lazy" decoding="async" width="440" height="330" alt={product.name}
+      {hasImage ? <img src={src} loading="lazy" decoding="async" width={item.width ?? 440} height={item.height ?? 330} alt={product.name}
         onError={()=>setFailed(src)} /> :
         <Icon name={categoryIcon[category] ?? "logo"} size={compact?24:50} />}
       {!compact && category && <span className="category-tag">{label(category)}</span>}

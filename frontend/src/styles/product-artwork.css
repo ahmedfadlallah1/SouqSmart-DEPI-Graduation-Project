@@ -1,0 +1,29 @@
+/* Keep the stage consistent in the catalog, chat, and comparison. Opaque
+   photographs/illustrations keep their own lighting, rather than using a
+   dark-mode filter that also distorts the product. */
+.product-art[data-image-kind="photo"] .product-art-frame,
+.product-art[data-image-kind="illustration"] .product-art-frame {
+  aspect-ratio: 4 / 3;
+  background: #e9edf2;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--stroke), transparent 25%);
+  isolation: isolate;
+}
+
+:root[data-theme="dark"] .product-art[data-image-kind="photo"] .product-art-frame,
+:root[data-theme="dark"] .product-art[data-image-kind="illustration"] .product-art-frame {
+  background: #344155;
+}
+
+.product-art[data-category="laptops"][data-image-kind="illustration"]:not([data-stage="studio"]) .product-art-frame img {
+  transform: scale(1.025);
+}
+
+.product-art[data-stage="studio"][data-image-kind="illustration"] .product-art-frame {
+  background: radial-gradient(ellipse at 52% 40%, #f5f7fa, #d7dfe8);
+}
+
+:root[data-theme="dark"] .product-art[data-stage="studio"][data-image-kind="illustration"] .product-art-frame {
+  background: radial-gradient(ellipse at 48% 38%, #48586f, #2a3648);
+}
+
+.product-art[data-stage="studio"] .product-art-frame img { transform:scale(.90); }

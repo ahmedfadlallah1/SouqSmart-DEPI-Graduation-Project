@@ -219,9 +219,12 @@
     "brand": "HP",
     "category": "laptops",
     "kind": "illustration",
-    "file": "souq-26.jpg",
+    "file": "souq-26-studio.webp",
     "source": "https://www.hp.com/us-en/shop/pdp/hp-pavilion-plus-laptop-14-ew0010nr-8c1f2ua-aba",
-    "referenceModel": "HP Pavilion Plus 14-ew series"
+    "referenceModel": "HP Pavilion Plus 14-ew series",
+    "stage": "studio",
+    "width": 880,
+    "height": 660
   },
   "27": {
     "name": "ASUS Zenbook 14 OLED",
