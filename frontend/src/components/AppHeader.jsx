@@ -15,9 +15,7 @@ export default function AppHeader({ active, user, admin, onLogout }) {
       <strong dir="ltr">SouqSmart</strong>
     </a>
     <nav className="site-nav" aria-label={t("Main navigation","التنقّل الرئيسي")}>
-      {nav.map(([id, label, href]) => <a key={id} href={href} aria-current={active === id ? "page" : undefined}>
-        {id === "dashboard" && <Icon name="chart" size={16} />} {label}
-      </a>)}
+      {nav.map(([id, label, href]) => <a key={id} href={href} aria-current={active === id ? "page" : undefined}>{label}</a>)}
     </nav>
     <div className="header-tools">
       <label className="language-control">
