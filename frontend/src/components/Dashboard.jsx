@@ -28,6 +28,11 @@ function BarList({ title, rows, labelKey }) {
 
 const showMs = (value) => (value === null ? "-" : `${value} ms`);
 
+function displayQuestion(text) {
+  // The cache benchmark adds trailing punctuation. Keep the logged text intact.
+  return (text ?? "").replace(/[?\u061f\s]+$/u, "").trimStart() || "No question text";
+}
+
 export default function Dashboard({ data }) {
   return (
     <div>
@@ -67,7 +72,7 @@ export default function Dashboard({ data }) {
                   <tr key={index}>
                     <td>{row.created_at}</td>
                     <td>{row.user_email || "anonymous"}</td>
-                    <td>{row.query_text}</td>
+                    <td dir="auto">{displayQuestion(row.query_text)}</td>
                     <td>{row.category ?? "-"}</td>
                     <td>{row.response_time_ms} ms</td>
                     <td>{row.is_error ? "Error" : row.cache_hit ? "Cache" : "Agent"}</td>
