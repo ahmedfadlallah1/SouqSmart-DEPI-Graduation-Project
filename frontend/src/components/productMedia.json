@@ -1,0 +1,344 @@
+{
+  "1": {
+    "name": "Samsung Galaxy A16",
+    "brand": "Samsung",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-1.jpg",
+    "source": "https://www.samsung.com/africa_en/smartphones/galaxy-a/galaxy-a16-light-gray-256gb-sm-a165fzaiafb/"
+  },
+  "2": {
+    "name": "Samsung Galaxy A26 5G",
+    "brand": "Samsung",
+    "category": "phones",
+    "kind": "photo",
+    "file": "souq-2.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Galaxy_A26_5G_(Back).jpg",
+    "author": "เวียร์",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "3": {
+    "name": "Samsung Galaxy A56 5G",
+    "brand": "Samsung",
+    "category": "phones",
+    "kind": "photo",
+    "file": "souq-3.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_A56_5G_2025_(cropped).jpg",
+    "author": "Captainmorlypogi1959",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "4": {
+    "name": "Xiaomi Redmi Note 14",
+    "brand": "Xiaomi",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-4.jpg",
+    "source": "https://www.mi.com/global/product/redmi-note-14/"
+  },
+  "5": {
+    "name": "Xiaomi Redmi Note 14 Pro",
+    "brand": "Xiaomi",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-5.jpg",
+    "source": "https://www.mi.com/global/product/redmi-note-14-pro/"
+  },
+  "6": {
+    "name": "Xiaomi Redmi 14C",
+    "brand": "Xiaomi",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-6.jpg",
+    "source": "https://www.mi.com/eg/product/redmi-14-c/specs/"
+  },
+  "7": {
+    "name": "Realme 13 Pro 5G",
+    "brand": "Realme",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-7.jpg",
+    "source": "https://www.realme.com/mea-en/realme-13-pro-5g"
+  },
+  "8": {
+    "name": "Infinix Note 40",
+    "brand": "Infinix",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-8.jpg",
+    "source": "https://www.infinixmobility.com/note-40"
+  },
+  "9": {
+    "name": "Oppo Reno12 F 5G",
+    "brand": "Oppo",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-9.jpg",
+    "source": "https://www.oppo.com/eg-en/smartphones/series-reno/reno12-f-5g/"
+  },
+  "10": {
+    "name": "Honor X8b",
+    "brand": "Honor",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-10.jpg",
+    "source": "https://www.honor.com/global/phones/honor-x8b/"
+  },
+  "11": {
+    "name": "Apple iPhone 15",
+    "brand": "Apple",
+    "category": "phones",
+    "kind": "photo",
+    "file": "souq-11.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Back_of_iPhone_15.jpg",
+    "author": "ThePhotoGraphIc",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "12": {
+    "name": "Apple iPhone 16",
+    "brand": "Apple",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-12.jpg",
+    "source": "https://support.apple.com/en-gb/121029"
+  },
+  "13": {
+    "name": "Samsung Galaxy S24 FE",
+    "brand": "Samsung",
+    "category": "phones",
+    "kind": "photo",
+    "file": "souq-13.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_S24_FE_2024_(cropped).jpg",
+    "author": "Captainmorlypogi1959",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "14": {
+    "name": "Xiaomi 14T",
+    "brand": "Xiaomi",
+    "category": "phones",
+    "kind": "illustration",
+    "file": "souq-14.jpg",
+    "source": "https://www.mi.com/global/product/xiaomi-14t/"
+  },
+  "15": {
+    "name": "Lenovo IdeaPad Slim 3 15",
+    "brand": "Lenovo",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-15.jpg",
+    "source": "https://psref.lenovo.com/detail/IdeaPad_Slim_3_15AMN8?M=82XQ01BKRM"
+  },
+  "16": {
+    "name": "HP 15s",
+    "brand": "HP",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-16.jpg",
+    "source": "https://support.hp.com/ph-en/product/product-specs/hp-15.6-inch-laptop-pc-15-d5000/model/2101006281?sku=9W124PA"
+  },
+  "17": {
+    "name": "Dell Inspiron 15 3520",
+    "brand": "Dell",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-17.jpg",
+    "source": "https://www.dell.com/en-us/shop/dell-laptops/spd/inspiron-15-3520-laptop"
+  },
+  "18": {
+    "name": "ASUS Vivobook 15",
+    "brand": "ASUS",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-18.jpg",
+    "source": "https://www.asus.com/eg-en/laptops/for-home/vivobook/vivobook-15-x1502/techspec/"
+  },
+  "19": {
+    "name": "Acer Aspire 3",
+    "brand": "Acer",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-19.jpg",
+    "source": "https://www.acer.com/ae-en/laptops/aspire/aspire-3-amd/pdp/NX.KDEEM.004"
+  },
+  "20": {
+    "name": "Lenovo LOQ 15",
+    "brand": "Lenovo",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-20.jpg",
+    "source": "https://www.lenovo.com/ph/en/p/laptops/loq-laptops/lenovo-loq-15arp9/len101q0009"
+  },
+  "21": {
+    "name": "ASUS TUF Gaming F15",
+    "brand": "ASUS",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-21.jpg",
+    "source": "https://www.asus.com/eg-en/laptops/for-gaming/tuf-gaming/2021-asus-tuf-gaming-f15/techspec/"
+  },
+  "22": {
+    "name": "HP Victus 15",
+    "brand": "HP",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-22.jpg",
+    "source": "https://support.hp.com/ee-en/document/ish_6398109-6398208-16"
+  },
+  "23": {
+    "name": "Apple MacBook Air M2",
+    "brand": "Apple",
+    "category": "laptops",
+    "kind": "photo",
+    "file": "souq-23.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:M2_Macbook_Air_Midnight_model_-_1.jpg",
+    "author": "KKPCW（Kyu3）",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "24": {
+    "name": "Apple MacBook Air M3",
+    "brand": "Apple",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-24.jpg",
+    "source": "https://support.apple.com/en-ie/102869"
+  },
+  "25": {
+    "name": "Lenovo ThinkPad E14 Gen 5",
+    "brand": "Lenovo",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-25.jpg",
+    "source": "https://psref.lenovo.com/Detail/ThinkPad/ThinkPad_E14_Gen_5_Intel?M=21JK0005RI"
+  },
+  "26": {
+    "name": "HP Pavilion 14",
+    "brand": "HP",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-26.jpg",
+    "source": "https://www.hp.com/us-en/shop/pdp/hp-pavilion-plus-laptop-14-ew0010nr-8c1f2ua-aba",
+    "referenceModel": "HP Pavilion Plus 14-ew series"
+  },
+  "27": {
+    "name": "ASUS Zenbook 14 OLED",
+    "brand": "ASUS",
+    "category": "laptops",
+    "kind": "illustration",
+    "file": "souq-27.jpg",
+    "source": "https://www.asus.com/eg-en/laptops/for-home/zenbook/asus-zenbook-14-oled-ux3405/"
+  },
+  "28": {
+    "name": "Sony WH-1000XM5",
+    "brand": "Sony",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-28.jpg",
+    "source": "https://www.sony.com/en-eg/electronics/headband-headphones/wh-1000xm5"
+  },
+  "29": {
+    "name": "Sony WH-CH520",
+    "brand": "Sony",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-29.jpg",
+    "source": "https://www.sony.com/en-eg/headphones/products/wh-ch520"
+  },
+  "30": {
+    "name": "Sony WF-1000XM5",
+    "brand": "Sony",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-30.jpg",
+    "source": "https://electronics.sony.com/audio/headphones/truly-wireless-earbuds/p/wf1000xm5-b"
+  },
+  "31": {
+    "name": "Apple AirPods Pro 2",
+    "brand": "Apple",
+    "category": "headphones",
+    "kind": "photo",
+    "file": "souq-31.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:AirPods_Pro_(2nd_generation).jpg",
+    "author": "Hajoon0102",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "32": {
+    "name": "Apple AirPods 4",
+    "brand": "Apple",
+    "category": "headphones",
+    "kind": "photo",
+    "file": "souq-32.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Airpods_4.jpg",
+    "author": "AppleFans 1",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "33": {
+    "name": "Samsung Galaxy Buds3 Pro",
+    "brand": "Samsung",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-33.jpg",
+    "source": "https://www.samsung.com/africa_en/audio-sound/galaxy-buds/galaxy-buds3-pro-silver-sm-r630nzaamea/"
+  },
+  "34": {
+    "name": "JBL Tune 520BT",
+    "brand": "JBL",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-34.jpg",
+    "source": "https://global.jbl.com/on-ear-headphones/TUNE520BT.html"
+  },
+  "35": {
+    "name": "JBL Tune 770NC",
+    "brand": "JBL",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-35.jpg",
+    "source": "https://www.jbl.com/TUNE770NC.html"
+  },
+  "36": {
+    "name": "JBL Live Pro 2",
+    "brand": "JBL",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-36.jpg",
+    "source": "https://www.jbl.com/LIVE-PRO-2-TWS-.html"
+  },
+  "37": {
+    "name": "Anker Soundcore Q30",
+    "brand": "Anker",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-37.jpg",
+    "source": "https://www.soundcore.com/products/a3028011"
+  },
+  "38": {
+    "name": "Anker Soundcore Space One",
+    "brand": "Anker",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-38.jpg",
+    "source": "https://www.soundcore.com/eu/products/space-one-a3035011"
+  },
+  "39": {
+    "name": "Bose QuietComfort Headphones",
+    "brand": "Bose",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-39.jpg",
+    "source": "https://www.bose.com/p/noise-cancelling-headphones-quietcomfort/quietcomfort-acoustic-noise-cancelling-headphones/QC-HEADPHONEARN-BLK-WW.html"
+  },
+  "40": {
+    "name": "Xiaomi Redmi Buds 5 Pro",
+    "brand": "Xiaomi",
+    "category": "headphones",
+    "kind": "illustration",
+    "file": "souq-40.jpg",
+    "source": "https://www.mi.com/global/product/redmi-buds-5-pro/"
+  }
+}

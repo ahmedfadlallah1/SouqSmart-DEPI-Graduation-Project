@@ -38,7 +38,7 @@ def test_google_sign_in_returns_our_own_token(monkeypatch):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["user"] == USER
+    assert {key: body["user"][key] for key in USER} == USER
     assert auth.decode_session_token(body["token"]) == USER
 
 
@@ -65,4 +65,4 @@ def test_me_returns_the_signed_in_user():
         "/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}
     )
     assert response.status_code == 200
-    assert response.json() == USER
+    assert {key: response.json()[key] for key in USER} == USER

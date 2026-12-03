@@ -99,3 +99,9 @@ Commit the source, tests, lockfiles, config **examples**, documentation and shar
 The optional Langfuse integration sends traces to the configured provider. Don't enable it for real shopper conversations until privacy and retention requirements are set. This demo stores histories in a local SQLite file; it is not a production privacy or deployment setup.
 
 Architecture: [overview](docs/architecture.md) · [diagram](docs/architecture.svg)
+
+See the [catalog image audit and photo credits](docs/catalog-images.md) for artwork sources and illustration status.
+
+## Shopper profile
+
+Sign in with Google and open **Account → Profile** to edit your display name and optional shopping preferences. Your sign-in email is read-only. You can upload a JPG, PNG, or WebP up to 8 MB; the app stores a resized JPEG, or uses your Google picture/initials if you remove it. Changes are stored in SQLite against your verified Google subject and restored after sign-in. Preferences are not used to alter chat requests. Existing databases gain the profile table automatically on backend startup; no manual reset is needed. Rebuild the backend image so it installs Pillow before starting this version.

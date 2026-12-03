@@ -1,3 +1,4 @@
+import { usePrefs } from "../preferences.jsx";
 import { useEffect, useRef, useState } from "react";
 import { saveSessionToken, signInWithGoogle } from "../api.js";
 
@@ -30,6 +31,7 @@ function loadGoogleScript() {
 }
 
 export default function LoginPage({ onLogin }) {
+  const { t, issue, language, theme } = usePrefs();
   const buttonRef = useRef(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -59,52 +61,34 @@ export default function LoginPage({ onLogin }) {
             }
           },
         });
+        buttonRef.current.replaceChildren();
         window.google.accounts.id.renderButton(buttonRef.current, {
           type: "standard",
-          theme: "outline",
+          theme: theme === "dark" ? "filled_black" : "outline",
+          locale: language,
           size: "large",
           text: "signin_with",
           shape: "pill",
-          width: 300,
+          width: Math.min(300, buttonRef.current.clientWidth),
         });
       })
       .catch((problem) => { if (!cancelled) setError(problem.message); });
 
     return () => { cancelled = true; };
-  }, [onLogin, retry]);
+  }, [onLogin, retry, language, theme]);
 
-  return (
-    <div className="page login-page">
-      <div className="login-card">
-        <h1>SouqSmart</h1>
-        <p className="login-subtitle">Sign in to chat with the smart shopping assistant.</p>
 
-        {CLIENT_ID_IS_SET && (
-          <>
-            <div ref={buttonRef} className="google-button" />
-            {loading && <p className="small">Signing you in...</p>}
-          </>
-        )}
-
-        {!CLIENT_ID_IS_SET && (
-          <div className="setup-note">
-            <strong>Google login is not configured yet.</strong>
-            <p>
-              Add <code>VITE_GOOGLE_CLIENT_ID</code> to <code>frontend/.env.local</code> and{" "}
-              <code>GOOGLE_CLIENT_ID</code> to the project <code>.env</code>, then restart both servers.
-            </p>
-            <p className="small">
-              Create the OAuth client at console.cloud.google.com → APIs &amp; Services → Credentials.
-              Authorized JavaScript origin: <code>{window.location.origin}</code>.
-            </p>
-          </div>
-        )}
-
-        {error && <div role="alert"><p className="error">{error}</p>
-          {CLIENT_ID_IS_SET && <button type="button" className="secondary" onClick={() => setRetry(n => n + 1)}>Try again</button>}
-        </div>}
-      </div>
-      <p className="small login-footer">Signing in keeps your conversations separate. Local admins can see request activity.</p>
+  return <main className="page login-page">
+    <div className="login-card">
+      <h1>{t("Shop smarter","اشتري بذكاء")}</h1>
+      <p className="login-subtitle">{t("Sign in to chat with the shopping assistant.","سجّل الدخول علشان تتكلم مع مساعد التسوّق.")}</p>
+      {CLIENT_ID_IS_SET ? <><div ref={buttonRef} className="google-button" />
+        {loading && <p className="small">{t("Signing you in…","جاري تسجيل الدخول…")}</p>}</> :
+        <p className="setup-note">{t("Google sign-in is not configured yet.","تسجيل الدخول بجوجل لسه مش متضبط.")}</p>}
+      {error && <div role="alert"><p className="error">{issue(error)}</p>
+        {CLIENT_ID_IS_SET && <button type="button" className="secondary" onClick={()=>setRetry(n=>n+1)}>{t("Try again","حاول تاني")}</button>}
+      </div>}
     </div>
-  );
+    <p className="small login-footer">{t("Your chat history is scoped to your account.","محادثاتك محفوظة بشكل منفصل حسب حسابك.")}</p>
+  </main>;
 }

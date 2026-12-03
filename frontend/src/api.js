@@ -48,6 +48,14 @@ export function fetchCurrentUser() {
   return request("/auth/me");
 }
 
+export function saveProfile(profile) {
+  return request("/auth/me", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(profile),
+  });
+}
+
 export function sendChatMessage(sessionId, message) {
   return request("/chat", {
     method: "POST",

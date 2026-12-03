@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+const manifest = JSON.parse(readFileSync(new URL("../src/components/productMedia.json", import.meta.url)));
+const catalog = readFileSync(new URL("../../backend/data/catalog.csv", import.meta.url), "utf8")
+  .trim().split(/\r?\n/g).slice(1).map(line => line.split(",",3));
+test("all catalog identities have independent artwork records",()=>{
+  const entries = Object.values(manifest);
+  assert.equal(entries.length,catalog.length);
+  for (const [name, brand, category] of catalog)
+    assert.equal(entries.filter(row => row.name===name && row.brand===brand && row.category===category).length,1,name);
+});
+test("image paths are unique and local; sources and photo attribution are present",()=>{
+  const loaded = new Set();
+  for (const [id, item] of Object.entries(manifest)) {
+    if (item.kind==="icon") { assert.ok(item.reason); assert.equal(item.file,undefined); continue; }
+    assert.match(item.source,/^https:\/\//);
+    assert.equal(item.file,"souq-"+id+".jpg");
+    assert.equal(loaded.has(item.file),false);
+    loaded.add(item.file);
+    const file = readFileSync(new URL("../public/product-media/"+item.file, import.meta.url));
+    assert.ok(file.length>1000 && file.length<95000 && file.readUInt16BE(0)===0xffd8,item.file);
+    if(item.kind==="photo") {
+      assert.ok(item.author);
+      assert.match(item.licenseUrl,/^https:\/\/creativecommons\.org\//);
+    } else assert.equal(item.kind,"illustration");
+  }
+});
+
+test("the HP demo listing has labeled representative artwork without changing catalog identity",()=>{
+  const hp = manifest[26];
+  assert.equal(hp.name,"HP Pavilion 14");
+  assert.equal(hp.kind,"illustration");
+  assert.match(hp.referenceModel,/Pavilion Plus 14-ew/);
+});

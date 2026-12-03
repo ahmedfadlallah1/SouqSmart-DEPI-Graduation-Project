@@ -11,3 +11,5 @@ httpx==0.28.1
 google-auth
 PyJWT
 langfuse==5.3.0
+
+Pillow>=11.3,<14

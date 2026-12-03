@@ -55,6 +55,16 @@ def create_tables(connection):
             connection.execute('DROP TABLE products_legacy')
     connection.execute('CREATE TABLE IF NOT EXISTS chat_sessions (id TEXT PRIMARY KEY, state TEXT NOT NULL)')
     connection.execute(CREATE_REQUEST_LOGS_TABLE)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS shopper_profiles (
+            google_sub TEXT PRIMARY KEY NOT NULL,
+            display_name TEXT NOT NULL,
+            favorite_category TEXT,
+            usual_budget_egp INTEGER,
+            favorite_brands TEXT NOT NULL DEFAULT '[]',
+            avatar BLOB
+        )
+    """)
 
     # Add identity fields to existing databases without discarding prior monitoring data.
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(request_logs)")}

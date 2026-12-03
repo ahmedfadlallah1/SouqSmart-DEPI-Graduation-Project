@@ -1,28 +1,32 @@
-const LINKS = [
-  { page: "products", label: "Products", href: "#/" },
-  { page: "chat", label: "Chat", href: "#/chat" },
-  { page: "dashboard", label: "Dashboard", href: "#/admin" },
-];
+import { usePrefs } from "../preferences.jsx";
+import Icon from "./Icon.jsx";
+import AccountMenu from "./AccountMenu.jsx";
 
-export default function AppHeader({ active, title = "SouqSmart", subtitle }) {
-  return (
-    <header className="site-header">
-      <div className="site-brand">
-        <h1>{title}</h1>
-        {subtitle && <span>{subtitle}</span>}
-      </div>
-      <nav className="site-nav" aria-label="Main navigation">
-        {LINKS.map((link) => (
-          <a
-            key={link.page}
-            className={active === link.page ? "nav-link active" : "nav-link"}
-            href={link.href}
-            aria-current={active === link.page ? "page" : undefined}
-          >
-            {link.label}
-          </a>
-        ))}
-      </nav>
-    </header>
-  );
+export default function AppHeader({ active, user, admin, onLogout }) {
+  const { t, language, theme, setLanguage, setTheme } = usePrefs();
+  const nav = [
+    ["products", t("Products", "المنتجات"), "#/"],
+    ["chat", t("Chat", "الشات"), "#/chat"],
+    ...(admin ? [["dashboard", t("Dashboard", "لوحة التحكم"), "#/admin"]] : []),
+  ];
+  const themeLabel = theme === "dark" ? t("Switch to light mode", "التبديل للوضع الفاتح") : t("Switch to dark mode", "التبديل للوضع الداكن");
+  return <header className="topbar"><div className="site-header">
+    <a href="#/" className="site-brand" aria-label="SouqSmart"><span className="brand-icon"><Icon name="logo" /></span>
+      <strong dir="ltr">SouqSmart</strong>
+    </a>
+    <nav className="site-nav" aria-label={t("Main navigation","التنقّل الرئيسي")}>
+      {nav.map(([id, label, href]) => <a key={id} href={href} aria-current={active === id ? "page" : undefined}>{label}</a>)}
+    </nav>
+    <div className="header-tools">
+      <label className="language-control">
+        <span className="sr-only">{t("Language","اللغة")}</span>
+        <select value={language} onChange={event => setLanguage(event.target.value)} aria-label={t("Language","اللغة")}>
+          <option value="ar" lang="ar">العربية</option><option value="en" lang="en">English</option>
+        </select>
+      </label>
+      <button type="button" className="icon-button" title={themeLabel} aria-label={themeLabel}
+        onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"} size={19} /></button>
+      <AccountMenu user={user} admin={admin} onLogout={onLogout} />
+    </div>
+  </div></header>;
 }

@@ -42,7 +42,7 @@ def verify_google_token(credential: str) -> CurrentUser:
     return {
         "sub": str(info["sub"]),
         "email": str(info["email"]),
-        "name": str(info.get("name") or info["email"].split("@")[0]),
+        "name": str(info.get("name") or ""),
         "picture": info.get("picture"),
     }
 
@@ -67,7 +67,7 @@ def decode_session_token(token: str) -> CurrentUser:
     return {
         "sub": sub,
         "email": email,
-        "name": str(payload.get("name") or email.split("@")[0]),
+        "name": str(payload.get("name") or ""),
         "picture": payload.get("picture"),
     }
 

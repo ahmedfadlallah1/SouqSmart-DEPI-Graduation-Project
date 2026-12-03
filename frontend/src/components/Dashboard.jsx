@@ -1,88 +1,73 @@
-function Tile({ label, value }) {
-  return (
-    <div className="tile">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
+import { usePrefs } from "../preferences.jsx";
 
-// A list where every row has a bar as wide as its share of the biggest value.
-function BarList({ title, rows, labelKey }) {
-  const valueOf = (row) => row.count ?? row.total;
-  const biggest = Math.max(1, ...rows.map(valueOf));
-  return (
-    <div className="panel">
-      <h3>{title}</h3>
-      {rows.length === 0 && <p className="small">No data yet.</p>}
-      {rows.map((row) => (
-        <div className="bar-row" key={row[labelKey]}>
-          <span className="bar-label">{row[labelKey]}</span>
-          <div className="bar"><div style={{ width: `${(valueOf(row) / biggest) * 100}%` }} /></div>
-          <span className="bar-value">{valueOf(row)}</span>
+export function displayQuestion(text) {
+  // Keep raw logs unchanged; drop the trailing question markers used in the benchmark display.
+  return (text ?? "").replace(/[?\u061f\s]+$/u,"").trimStart();
+}
+function BarList({ title, rows = [], labelOf }) {
+  const { t,nf } = usePrefs();
+  const biggest = Math.max(1,...rows.map(row=>row.count??row.total??0));
+  return <section className="panel chart-panel">
+    <h3>{title}</h3>
+    {!rows.length && <p className="small">{t("No data yet.","مفيش بيانات لسه.")}</p>}
+    {rows.map((row,index) => {
+      const value = row.count??row.total??0, title = labelOf(row);
+      return <details className="chart-entry" key={index}>
+        <summary title={title}><bdi className="bar-label">{title}</bdi>
+          <span className="bar" aria-hidden="true"><span style={{width:(value/biggest)*100+"%"}} /></span>
+          <bdi className="bar-value">{nf(value)}</bdi>
+        </summary><p dir="auto">{title}</p>
+      </details>;
+    })}
+  </section>;
+}
+export default function Dashboard({ data:d, services }) {
+  const { t,nf,date,label } = usePrefs();
+  const ms = n=>n==null?"—":nf(n,{maximumFractionDigits:1})+" "+t("ms","مللي ثانية");
+  const percent = n=>n==null?"—":nf(n/100,{style:"percent",maximumFractionDigits:1});
+  const q = text=>displayQuestion(text) || t("No question text","السؤال من غير نص");
+  const tiles = [
+    [t("Chat requests","طلبات الشات"),nf(d.total_requests)],
+    [t("Average response time","متوسط وقت الرد"),ms(d.avg_response_ms),t("Successful requests","الطلبات الناجحة")],
+    [t("Cache hit rate","نسبة استخدام الكاش"),percent(d.cache_hit_rate_percent)],
+    [t("Error rate","نسبة الأخطاء"),percent(d.error_rate_percent),nf(d.error_count)+" "+t(d.error_count===1?"error":"errors","خطأ"),d.error_count>0],
+  ];
+  return <>
+    <section className="dashboard-kpis" aria-label={t("Key metrics","المؤشرات الرئيسية")}>{tiles.map(([title,value,hint,error]) =>
+      <div className="metric-tile" key={title}><span>{title}</span><strong className={error ? "real-error" : ""}><bdi>{value}</bdi></strong>
+        {hint && <small>{hint}</small>}</div>)}</section>
+    {services}
+    <section className="analytics-group">
+      <div className="analytics-heading"><h2>{t("Search and comparisons","البحث والمقارنات")}</h2>
+        <div className="operation-pills">
+          <span>{t("Searches","عمليات البحث")}: <bdi>{nf(d.search_count)}</bdi></span>
+          <span>{t("Comparisons","المقارنات")}: <bdi>{nf(d.comparison_count)}</bdi></span>
+          <span>{t("Follow-ups","المتابعات")}: <bdi>{nf(d.follow_up_count)}</bdi></span>
         </div>
-      ))}
-    </div>
-  );
-}
-
-const showMs = (value) => (value === null ? "-" : `${value} ms`);
-
-function displayQuestion(text) {
-  // The cache benchmark adds trailing punctuation. Keep the logged text intact.
-  return (text ?? "").replace(/[?\u061f\s]+$/u, "").trimStart() || "No question text";
-}
-
-export default function Dashboard({ data }) {
-  return (
-    <div>
-      <div className="tiles">
-        <Tile label="Chat requests" value={data.total_requests} />
-        <Tile label="Catalog searches" value={data.search_count ?? 0} />
-        <Tile label="Explicit comparisons" value={data.comparison_count ?? 0} />
-        <Tile label="Follow-ups" value={data.follow_up_count ?? 0} />
-        <Tile label="Unique users" value={data.unique_users} />
-        <Tile label="Cache hit rate" value={`${data.cache_hit_rate_percent}%`} />
-        <Tile label="Avg time (cached)" value={showMs(data.avg_response_ms_cached)} />
-        <Tile label="Avg time (not cached)" value={showMs(data.avg_response_ms_uncached)} />
-        <Tile label="Errors" value={data.error_count} />
-        <Tile label="Error rate" value={`${data.error_rate_percent}%`} />
-        <Tile label="Avg time (all)" value={showMs(data.avg_response_ms)} />
       </div>
-
-      <div className="panels">
-        <BarList title="Chat requests per day" rows={data.requests_per_day} labelKey="day" />
-        <BarList title="Top categories" rows={data.top_categories} labelKey="name" />
-        <BarList title="Top successful messages" rows={data.top_queries} labelKey="name" />
-        <BarList title="Most compared products" rows={data.most_compared_products} labelKey="name" />
-        <BarList title="Most active users" rows={data.top_users || []} labelKey="name" />
+      <div className="analytics-grid">
+        <BarList title={t("Requests per day","الطلبات حسب اليوم")} rows={d.requests_per_day} labelOf={row=>date(row.day)} />
+        <BarList title={t("Most used categories","أكثر الفئات استخدامًا")} rows={d.top_categories} labelOf={row=>label(row.name)} />
+        <BarList title={t("Most compared products","أكثر المنتجات مقارنة")} rows={d.most_compared_products} labelOf={row=>row.name} />
+        <BarList title={t("Top successful questions","أشهر الأسئلة الناجحة")} rows={d.top_queries} labelOf={row=>q(row.name)} />
       </div>
-
-      <div className="panel">
-        <h3>Request log</h3>
-        {data.recent_requests.length === 0 && <p className="small">No requests yet.</p>}
-        {data.recent_requests.length > 0 && (
-          <div className="table-wrap">
-            <table className="comparison">
-              <thead>
-                <tr><th>Time (UTC)</th><th>User</th><th>Question</th><th>Category</th><th>Time</th><th>Result</th></tr>
-              </thead>
-              <tbody>
-                {data.recent_requests.map((row, index) => (
-                  <tr key={index}>
-                    <td>{row.created_at}</td>
-                    <td>{row.user_email || "anonymous"}</td>
-                    <td dir="auto">{displayQuestion(row.query_text)}</td>
-                    <td>{row.category ?? "-"}</td>
-                    <td>{row.response_time_ms} ms</td>
-                    <td>{row.is_error ? "Error" : row.cache_hit ? "Cache" : "Agent"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+    </section>
+    <section className="panel request-log">
+      <div className="panel-head"><h2>{t("Request details","تفاصيل الطلبات")}</h2><span className="small">UTC</span></div>
+      {!d.recent_requests?.length ? <p className="empty-state">{t("No requests yet.","لسه مفيش طلبات.")}</p> : <div className="table-wrap">
+        <table className="comparison"><thead><tr>
+          {[t("Date and time","التاريخ والوقت"),t("User","المستخدم"),t("Question","السؤال"),t("Category","الفئة"),t("Latency","المدة"),t("Result","النتيجة")].map(c=><th key={c} scope="col">{c}</th>)}
+        </tr></thead><tbody>{d.recent_requests.map((row,index)=><tr key={index}>
+          <td><bdi>{date(row.created_at,true)}</bdi></td><td><bdi>{row.user_email || t("Anonymous","مجهول")}</bdi></td>
+          <td><details className="request-question"><summary title={q(row.query_text)}><bdi>{q(row.query_text)}</bdi></summary><p dir="auto">{q(row.query_text)}</p></details></td>
+          <td>{row.category ? label(row.category) : "—"}</td><td><bdi>{ms(row.response_time_ms)}</bdi></td>
+          <td><span className={"status-chip "+(row.is_error?"bad":row.cache_hit?"ok":"neutral")}>{row.is_error?t("Error","خطأ"):row.cache_hit?t("Cache","الكاش"):t("Agent","المساعد")}</span></td>
+        </tr>)}</tbody></table>
+      </div>}
+      <details className="tracing-details"><summary>{t("More analytics","إحصائيات إضافية")}</summary>
+        <p>{t("Unique users","المستخدمين المختلفين")}: <bdi>{nf(d.unique_users)}</bdi> · {t("Cached average","متوسط وقت الكاش")}: <bdi>{ms(d.avg_response_ms_cached)}</bdi> · {t("Uncached average","متوسط وقت الرد بدون كاش")}: <bdi>{ms(d.avg_response_ms_uncached)}</bdi></p>
+        <BarList title={t("Most active users","المستخدمين الأكثر نشاطًا")} rows={d.top_users} labelOf={row=>row.name} />
+      </details>
+    </section>
+  </>;
 }
