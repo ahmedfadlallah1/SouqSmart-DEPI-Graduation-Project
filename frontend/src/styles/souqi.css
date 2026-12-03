@@ -17,21 +17,15 @@
   --souqi-action:#3766e8;
   --souqi-shadow:0 13px 36px #02071590;
 }
-.souqi .souqi-trigger {
-  background:var(--souqi-surface); color:var(--souqi-text);
-  border:1px solid var(--souqi-border); box-shadow:var(--souqi-shadow);
-  padding:4px 5px 5px; min-width:62px; min-height:50px;
-  display:grid; place-items:center; gap:0;
-  border-radius:22px; font-weight:800; font-size:.73rem; line-height:1.15;
+.souqi .souqi-trigger,
+.souqi .souqi-trigger:hover:not(:disabled),
+.souqi .souqi-trigger:active {
+  display:grid; place-items:center; padding:2px; min-width:48px; min-height:48px;
+  background:transparent; border:0; box-shadow:none; border-radius:14px;
+  cursor:pointer; -webkit-tap-highlight-color:transparent;
 }
-.souqi .souqi-trigger:hover:not(:disabled) { border-color:#5286ed; background:var(--souqi-surface); }
-.souqi-art { display:block; width:55px; height:auto; overflow:visible; }
-.souqi-wave { transform-origin:58px 65px; animation:souqi-wave .55s ease-in-out .15s 2; }
-@keyframes souqi-wave {
-  0%,100% { transform:rotate(0); }
-  30% { transform:rotate(-15deg); }
-  68% { transform:rotate(9deg); }
-}
+.souqi-art { display:block; width:82px; height:auto; overflow:visible; }
+.souqi-arm { transform-box:view-box; transform-origin:58px 66px; }
 .souqi-bubble {
   position:absolute; inset-block-end:8px; inset-inline-end:calc(100% + 12px);
   box-sizing:border-box; width:min(258px,calc(100vw - 110px));
@@ -62,13 +56,12 @@
 @media (max-width:640px) {
   .souqi, [dir="rtl"] .souqi { inset-inline-end:max(7px,env(safe-area-inset-right)); inset-block-end:max(8px,env(safe-area-inset-bottom)); }
   [dir="rtl"] .souqi { inset-inline-end:max(7px,env(safe-area-inset-left)); }
-  .souqi .souqi-trigger { min-width:47px; min-height:52px; padding:2px 4px 4px; border-radius:16px; font-size:.65rem; }
-  .souqi-art { width:40px; }
+  .souqi-art { width:50px; }
   .souqi-bubble { width:min(240px,calc(100vw - 77px)); inset-inline-end:calc(100% + 10px); inset-block-end:3px; padding:11px; }
   .souqi a.souqi-chat { min-height:42px; }
   /* Leave space for the closed launcher without shrinking the cards themselves. */
   .catalog-page .product-purchase-actions { padding-inline-end:54px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .souqi-wave { animation:none; }
+  .souqi-arm { transform:none !important; }
 }
