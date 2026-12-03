@@ -1,5 +1,5 @@
 // Centralize API calls and attach the signed-in shopper token where required.
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_URL = import.meta.env.VITE_API_URL || "";
 const BASE = `${API_URL}/api/v1`;
 const TOKEN_KEY = "souqsmartSessionToken";
 
@@ -54,6 +54,10 @@ export function sendChatMessage(sessionId, message) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session_id: sessionId, message }),
   });
+}
+
+export function fetchChatHistory(sessionId) {
+  return request(`/chat/${encodeURIComponent(sessionId)}`);
 }
 
 export function fetchProducts() {

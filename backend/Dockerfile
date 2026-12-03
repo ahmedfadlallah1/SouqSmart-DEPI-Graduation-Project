@@ -5,5 +5,5 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r requirements.txt
 COPY . .
-# Load the catalog, build the semantic index, then start the API
-CMD ["sh", "-c", "python -m app.database.seed && python -m app.tools.semantic && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Build the optional semantic index only when requested.
+CMD ["sh", "-c", "set -e; python -m app.database.seed; if [ \"$BUILD_SEMANTIC_INDEX\" = 1 ]; then python -m app.tools.semantic; fi; exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

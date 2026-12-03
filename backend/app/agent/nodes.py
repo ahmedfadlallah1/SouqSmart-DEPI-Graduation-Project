@@ -1,244 +1,263 @@
-#   understand_request  -> the AI turns the message into a structured request (JSON)
-#   search_catalog      -> plain Python: search, rank and compare products
-#   compare_named_products -> plain Python: compare products the user named
-#   write_answer        -> the AI explains the results, using only the catalog facts
-
+"""Request parsing, catalog selection and deterministic answers."""
 import json
-import logging
+import re
 
 from app.agent import llm
-from app.agent.price_check import build_fallback_reply, find_unknown_prices
-from app.agent.prompts import ANSWER_PROMPT, UNDERSTAND_PROMPT
+from app.agent.prompts import UNDERSTAND_PROMPT
 from app.config import CATEGORIES
 from app.tools.compare import compare_products, recommend_products
 from app.tools.scoring import SPEC_RULES, rank_products
-from app.tools.search import find_products_by_name, search_products
+from app.tools.search import find_products_by_name, find_products_by_ids, search_products
 
-logger = logging.getLogger(__name__)
-
-VALID_INTENTS = ["recommend", "compare", "other"]
 PRIORITY_NAMES = {name for rules in SPEC_RULES.values() for name in rules}
+CATEGORIES_AR = {"phones": "موبايلات", "laptops": "لابتوبات", "headphones": "سماعات"}
+DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٬٫", "01234567890123456789,.")
+REFERENCES = re.compile(r"\b(them|these|those|of the (two|three|four)|which one)\b|منهم|فيهم|من دول|التلاتة|التلاته|الثلاثة|الاتنين|أنهي|انهي")
+METRICS = {
+    "price": re.compile(r"\b(cheapest|lowest pric\w*|prices?|affordable)\b|[اأ]رخص|ال[اأ]قل سعر|[اأ]سعار|سعر"),
+    "battery": re.compile(r"\b(battery|battery life)\b|بطاري"),
+    "value": re.compile(r"\b(best value|value for money)\b|[اأ]فضل قيمة|قيمة مقابل"),
+}
+RANGE = re.compile(r"(?:من|between|from)\s*([\d,.]+)\s*(ألف|الف|آلاف|k)?\s*(?:ل(?:حد)?|إلى|الى|لـ|and|to|[-–])\s*([\d,.]+)\s*(ألف|الف|آلاف|k)?", re.I)
 
-HELP_TEXT = ("I can help you find and compare phones, laptops and headphones. "
-             "For example: 'Find a phone under EGP 15,000 with a good camera and long battery life.'")
-ASK_CATEGORY_TEXT = "Sure! Are you looking for phones, laptops or headphones?"
-ASK_TWO_PRODUCTS_TEXT = "Which two (or more) products would you like me to compare?"
-TRY_AGAIN_TEXT = "Sorry, I did not understand that. Could you say it in a different way?"
-NO_RESULTS_TEXT = "I could not find matching products in the catalog."
 
-def ask_details_text(category):
-    return (f"Sure! To find the best {category} for you, tell me: "
-            "1) your budget in EGP, 2) a preferred brand (if any), "
-            "3) what matters most (camera, battery, performance...). "
-            "Or just say 'any' and I'll show you the best options.")
-# Checking what the AI returned (never trust it blindly)
+def ar(text):
+    return bool(re.search("[\u0600-\u06ff]", text))
+
+
+def localized(text, english, arabic):
+    return arabic if ar(text) else english
+
 
 def to_positive_int(value):
-    """Turn 15000, '15000' or '15,000' into 15000. Anything else becomes None."""
     if isinstance(value, bool):
         return None
     try:
-        number = float(str(value).replace(",", ""))
-    except ValueError:
+        num = float(str(value).translate(DIGITS).replace(",", ""))
+        return int(num) if 1 <= num < 100_000_000 else None
+    except (ValueError, TypeError, OverflowError):
         return None
-    return int(number) if 0 < number < 100_000_000 else None
 
 
 def clean_text_list(value, limit):
     if not isinstance(value, list):
         return []
-    items = [str(item).strip()[:60] for item in value if str(item).strip()]
-    return items[:limit]
+    return [item.strip()[:100] for item in value if isinstance(item, str) and item.strip()][:limit]
 
 
 def clean_understanding(data):
-    """Check the AI's JSON and return a safe, complete dictionary."""
-    if not isinstance(data, dict):
-        data = {}
-
+    data = data if isinstance(data, dict) else {}
     intent = data.get("intent")
-    if intent not in VALID_INTENTS:
-        intent = "other"
-
     category = data.get("category")
     category = category.strip().lower() if isinstance(category, str) else None
-    if category not in CATEGORIES:
-        category = None
-
-    needs_text = data.get("needs_text")
-    needs_text = needs_text.strip()[:200] if isinstance(needs_text, str) and needs_text.strip() else None
-
-    reply = data.get("reply")
-    reply = reply.strip()[:500] if isinstance(reply, str) else ""
-
     return {
-        "intent": intent,
-        "reply": reply,
-        "product_names": clean_text_list(data.get("product_names"), limit=4),
+        "intent": intent if intent in ("recommend", "compare", "other") else "other",
+        "reply": data.get("reply", "").strip()[:500] if isinstance(data.get("reply"), str) else "",
+        "product_names": clean_text_list(data.get("product_names"), 4),
         "preferences": {
-            "category": category,
+            "category": category if category in CATEGORIES else None,
+            "min_price": to_positive_int(data.get("min_price")),
             "max_price": to_positive_int(data.get("max_price")),
-            "brands": clean_text_list(data.get("brands"), limit=5),
-            "priorities": [name for name in clean_text_list(data.get("priorities"), limit=5)
-                           if name in PRIORITY_NAMES],
-            "needs_text": needs_text,
+            "brands": clean_text_list(data.get("brands"), 5),
+            "priorities": [n for n in clean_text_list(data.get("priorities"), 5) if n in PRIORITY_NAMES],
+            "required": [n for n in clean_text_list(data.get("required"), 5) if n == "noise_cancelling"],
+            "needs_text": data["needs_text"].strip()[:200] if isinstance(data.get("needs_text"), str) else None,
         },
     }
 
 
-# Node 1: understand the request 
+def requested_metric(text):
+    return next((name for name, pattern in METRICS.items() if pattern.search(text.lower())), None)
+
+
+def _all_names_explicit(message, spans):
+    for start, end, _ in sorted(spans, reverse=True):
+        message = message[:start] + " " + message[end:]
+    stripped = re.sub(r"\b(compare|price|prices|and|vs|versus|between|of|for)\b|قارن|مقارنة|أسعار|سعر|بين|(?<!\w)و(?!\w)", "", message, flags=re.I)
+    return not re.search(r"\w", stripped)
+
 
 def understand_request(state):
-    saved_preferences = state["preferences"]
-
-    messages = [{"role": "system", "content": UNDERSTAND_PROMPT}]
-    messages += state["history"]
-    messages.append({
-        "role": "user",
-        "content": f"Saved preferences: {json.dumps(saved_preferences)}\nNew message: {state['user_message']}",
-    })
-
+    msg = state["user_message"]
+    saved = state["preferences"]
+    metric = requested_metric(msg)
+    if metric and REFERENCES.search(msg.lower()):
+        if state.get("product_ids"):
+            return {"intent": "follow_up", "metric": metric, "preferences": saved}
+        return {"intent": "other", "preferences": saved, "reply": localized(
+            msg, "Which products do you mean? Compare or search for them first.",
+            "تقصد أنهي منتجات؟ ابعت أسماءهم أو قارن بينهم الأول.")}
+    if re.search(r"\bcompare\b|قارن|مقارنة", msg, re.I):
+        # Recognize exact full model names without giving the parser permission to replace them.
+        spans = []
+        for product in sorted(search_products(), key=lambda p: -len(p["name"])):
+            for match in re.finditer(r"(?<!\w)" + re.escape(product["name"]) + r"(?!\w)", msg, re.I):
+                if not any(match.start() < end and start < match.end() for start, end, _ in spans):
+                    spans.append((match.start(), match.end(), product["name"]))
+        # Use the parser for shorthand, missing names, and explicit preference changes.
+        if len(spans) >= 2 and _all_names_explicit(msg, spans):
+            return {"intent": "compare", "preferences": saved, "metric": metric,
+                    "product_names": [name for _, _, name in sorted(spans)]}
+    prompt = [{"role": "system", "content": UNDERSTAND_PROMPT}, *state["history"],
+              {"role": "user", "content": f"Saved preferences: {json.dumps(saved)}\nNew message: {msg}"}]
     try:
-        data = json.loads(llm.ask_llm(messages, json_mode=True))
+        data = json.loads(llm.ask_llm(prompt, json_mode=True))
+        if not isinstance(data, dict):
+            raise ValueError("Expected an object")
     except (ValueError, TypeError):
-        # The AI did not return valid JSON. Keep what we know and ask the user to rephrase.
-        return {"intent": "other", "reply": TRY_AGAIN_TEXT, "preferences": saved_preferences,
-                "product_names": []}
-
-    understood = clean_understanding(data)
-    intent = understood["intent"]
-    reply = understood["reply"]
-    preferences = understood["preferences"]
-
+        return {"intent": "other", "reply": localized(msg,
+                "Sorry, I did not understand that. Could you rephrase?",
+                "مفهمتش الطلب. ممكن تكتبه بطريقة تانية؟"), "preferences": saved}
+    result = clean_understanding(data)
+    prefs = result["preferences"]
+    intent = result["intent"]
     if intent == "other":
-        preferences = saved_preferences  # small talk must not erase the saved preferences
-    elif intent == "recommend" and preferences["category"] is None:
-        intent, reply = "other", ASK_CATEGORY_TEXT
-    elif intent == "compare" and len(understood["product_names"]) < 2:
-        intent, reply = "other", ASK_TWO_PRODUCTS_TEXT
-    elif intent == "recommend" and preferences["max_price"] is None and not preferences["brands"]:
-        # category is known but budget and brand are missing: ask once
-        question = ask_details_text(preferences["category"])
-        already_asked = any(m["role"] == "assistant" and m["content"] == question
-                            for m in state["history"])
-        if not already_asked:
-            intent, reply = "other", question
+        result["preferences"] = saved
+        result["reply"] = result["reply"] or localized(msg,
+            "I can help you find and compare phones, laptops and headphones.",
+            "أقدر أساعدك تدور وتقارن بين الموبايلات واللابتوبات والسماعات.")
+        return result
+    if intent == "compare":
+        # Named comparisons retain shopper preferences unless this turn supplies a change.
+        for key in ("min_price", "max_price", "priorities", "required"):
+            if key not in data:
+                prefs[key] = saved.get(key)
+    if match := RANGE.search(msg.translate(DIGITS).lower()):
+        low, a, high, b = match.groups()
+        lo, hi = to_positive_int(low), to_positive_int(high)
+        if lo and hi:
+            prefs["min_price"] = lo * (1000 if a or (b and lo < 1000) else 1)
+            prefs["max_price"] = hi * (1000 if b else 1)
+    if prefs["min_price"] and prefs["max_price"] and prefs["min_price"] > prefs["max_price"]:
+        return {"intent": "other", "preferences": saved, "reply": localized(
+            msg, "The minimum price is higher than the maximum price.",
+            "أقل سعر أكبر من أعلى سعر. ظبّط حدود الميزانية وجرب تاني.")}
+    if re.search(r"(?:must|mandatory|required|لازم|ضروري|شرط).*(?:noise.cancell|ANC|عزل)", msg, re.I):
+        prefs["required"] = list(dict.fromkeys([*(prefs["required"] or []), "noise_cancelling"]))
+    result["metric"] = metric
+    if intent == "recommend" and prefs["category"] is None:
+        result.update(intent="other", reply=localized(msg, "Are you looking for phones, laptops or headphones?",
+                                                      "بتدور على موبايل ولا لابتوب ولا سماعة؟"))
+    elif intent == "compare" and len(result["product_names"]) < 2:
+        result.update(intent="other", reply=localized(msg, "Which products would you like to compare?",
+                                                      "عايز تقارن بين أنهي منتجات؟"))
+    return result
 
-    if intent == "other" and not reply:
-        reply = HELP_TEXT
 
-    return {"intent": intent, "reply": reply, "preferences": preferences,
-            "product_names": understood["product_names"]}
-
-# Node 2a: search the catalog
 def search_catalog(state):
-    preferences = state["preferences"]
-    options = dict(brands=preferences["brands"], priorities=preferences["priorities"],
-                   needs_text=preferences["needs_text"])
+    p, msg = state["preferences"], state["user_message"]
+    result = recommend_products(p["category"], max_price=p["max_price"], min_price=p["min_price"],
+        brands=p["brands"], priorities=p["priorities"], needs_text=p["needs_text"], required=p["required"])
+    note = ""
+    if not result["products"]:
+        details = []
+        if p["min_price"] or p["max_price"]:
+            details.append(localized(msg, "price range", "حدود السعر"))
+        if p["required"]:
+            details.append(localized(msg, "required noise cancelling", "عزل الضوضاء الإلزامي"))
+        if p["brands"]:
+            details.append(localized(msg, "selected brands", "الماركات المحددة"))
+        note = localized(msg, "No products match these filters", "مفيش منتجات مطابقة للشروط")
+        if details:
+            note += ": " + ", ".join(details)
+        note += "."
+    products = result["products"]
+    if state.get("metric") == "price":
+        products.sort(key=lambda product: (product["price_egp"] is None, product["price_egp"] or 0))
+    table = compare_products(products) if len(products) >= 2 else None
+    return {"products": products, "comparison": table, "search_message": note}
 
-    result = recommend_products(preferences["category"],
-                                max_price=preferences["max_price"], **options)
-    products, comparison, message = result["products"], result["comparison"], result["message"]
 
-    budget = preferences["max_price"]
-    if not products and budget:
-        # take ALL matching products (not just the top 3), keep those above the budget,
-        # and pick the cheapest ones = the closest to what the user can pay
-        all_matches = search_products(category=preferences["category"],
-                                      max_price=None, brands=preferences["brands"])
-        above = sorted((p for p in all_matches if p["price_egp"] > budget),
-                       key=lambda p: p["price_egp"])[:3]
-        if above:
-            products = sorted(rank_products(above), key=lambda p: p["price_egp"])
-            comparison = compare_products(products) if len(products) >= 2 else None
-            message = (f"I found nothing within EGP {budget:,}. "
-                       "These are the closest options just above your budget.")
-
-    return {"products": products, "comparison": comparison, "search_message": message}
-
-# Node 2b: compare products the user named
-
-def pick_product_by_name(name):
+def resolve_name(name):
     matches = find_products_by_name(name)
-    for product in matches:
-        if product["name"].lower() == name.strip().lower():
-            return product  # exact match wins
-    return matches[0] if matches else None
+    normalized = name.strip().casefold()
+    exact = [p for p in matches if p["name"].casefold() == normalized or
+             p["name"].casefold() == f"{p['brand'].casefold()} {normalized}"]
+    return exact if exact else matches
 
 
 def compare_named_products(state):
-    products = []
-    for name in state["product_names"]:
-        product = pick_product_by_name(name)
-        already_added = product is not None and product["id"] in [p["id"] for p in products]
-        if product and not already_added:
-            products.append(product)
-
+    p, msg = state["preferences"], state["user_message"]
+    missing = []
+    if state["intent"] == "follow_up":
+        products = find_products_by_ids(state.get("product_ids", []))
+    else:
+        found = {}
+        for name in state["product_names"]:
+            matches = resolve_name(name)
+            if len(matches) > 1:
+                choices = ", ".join(product["name"] for product in matches)
+                return {"products": [], "comparison": None, "search_message": localized(
+                    msg, f'Which model did you mean by "{name}"? {choices}',
+                    f'تقصد أنهي موديل بـ «{name}»؟ {choices}')}
+            if not matches:
+                missing.append(name)
+            else:
+                product = matches[0]
+                found[product["id"]] = product
+        products = list(found.values())
     note = ""
-    if len(products) < 2:
-        note = "I could not find at least two of those products in the catalog."
-    elif len({product["category"] for product in products}) > 1:
-        note = "I can only compare products from the same category."
-
-    if note:
-        return {"products": [], "comparison": None, "search_message": note}
-
-    ranked = rank_products(products)
-    return {"products": ranked, "comparison": compare_products(ranked), "search_message": ""}
-
-
-# Node 3: write the answer 
-
-def build_facts(state, last_updated):
-    """The only information the AI is allowed to use when it writes the answer."""
-    return {
-        "user_request": state["user_message"],
-        "budget_egp": state["preferences"]["max_price"],
-        "products": [
-            {
-                "rank": rank,
-                "name": product["name"],
-                "brand": product["brand"],
-                "price_egp": product["price_egp"],
-                "value_score": product["value_score"],
-                "reasons": product["reasons"],
-                "specs": [f"{spec['label']}: {spec['value']}" for spec in product["specs"]],
-                "review_excerpt": product["review_excerpt"],
-            }
-            for rank, product in enumerate(state["products"], start=1)
-        ],
-        "note": state["search_message"],
-        "catalog_last_updated": last_updated,
-    }
+    if missing:
+        names = ", ".join(missing)
+        note = localized(msg, f"I could not find: {names}.", f"ملقتش في الكتالوج: {names}.")
+    if not products or len({product["category"] for product in products}) > 1:
+        reason = localized(msg, "I can only compare products from the same category.",
+                             "أقدر أقارن المنتجات لما تكون من نفس الفئة.")
+        return {"products": [], "comparison": None, "search_message": note or reason}
+    ranked = rank_products(products, budget=p["max_price"], priorities=p["priorities"])
+    if state.get("metric") == "price":
+        ranked.sort(key=lambda x: (x["price_egp"] is None, x["price_egp"] or 0))
+    return {"products": ranked, "comparison": compare_products(ranked) if len(ranked) > 1 else None,
+            "search_message": note}
 
 
 def write_answer(state):
-    products = state["products"]
+    """Never ask a model to associate amounts with products. Render the catalog rows directly."""
+    products, msg = state["products"], state["user_message"]
+    note = state["search_message"]
     if not products:
-        return {"reply": state["search_message"] or NO_RESULTS_TEXT, "catalog_last_updated": None}
-
+        return {"reply": note, "catalog_last_updated": None}
     last_updated = max(product["last_updated"] for product in products)
-    facts = build_facts(state, last_updated)
-
-    # Prices the AI is allowed to mention: the catalog prices and the user's own budget.
-    allowed_prices = {product["price_egp"] for product in products}
-    if state["preferences"]["max_price"]:
-        allowed_prices.add(state["preferences"]["max_price"])
-
-    reply = None
-    try:
-        reply = llm.ask_llm([
-            {"role": "system", "content": ANSWER_PROMPT},
-            {"role": "user", "content": json.dumps(facts)},
-        ])
-    except Exception as error:  # if the AI fails at this step, we still have the facts
-        logger.warning("Could not get an answer from the AI: %s", error)
-
-    if reply and find_unknown_prices(reply, allowed_prices):
-        logger.warning("The AI wrote a price that is not in the catalog. Using the plain answer.")
-        reply = None
-
-    if not reply:
-        reply = build_fallback_reply(products, state["search_message"], last_updated)
-
-    return {"reply": reply, "catalog_last_updated": last_updated}
+    metric, intent = state.get("metric"), state["intent"]
+    lead = localized(msg, "Here are the best matches:", "دي الاختيارات اللي في الكتالوج:")
+    if intent == "compare":
+        lead = localized(msg, "Here's the catalog comparison:", "دي المقارنة من الكتالوج:")
+    if metric == "price" and intent in ("follow_up", "compare"):
+        products = sorted(products, key=lambda x: (x["price_egp"] is None, x["price_egp"] or 0))
+        if products[0]["price_egp"] is not None:
+            amount = products[0]["price_egp"]
+            names = ", ".join(x["name"] for x in products if x["price_egp"] == amount)
+            lead = localized(msg, f"Lowest listed price: **{names}** at EGP {amount:,}.",
+                             f"أقل سعر فيهم: **{names}** بـ **{amount:,} جنيه**.")
+        else:
+            lead = localized(msg, "These products have no listed prices.", "مفيش أسعار متاحة للمنتجات دي.")
+    elif metric == "battery" and intent in ("follow_up", "compare"):
+        column = "battery_mah" if products[0]["category"] == "phones" else "battery_hours"
+        unit = "mAh" if column == "battery_mah" else localized(msg, "hours", "ساعة")
+        known = [p for p in products if p.get(column) is not None]
+        if known:
+            maximum = max(p[column] for p in known)
+            names = ", ".join(p["name"] for p in known if p[column] == maximum)
+            lead = localized(msg, f"Best listed battery: **{names}** ({maximum:g} {unit}).",
+                             f"أعلى بطارية حسب الكتالوج: **{names}** ({maximum:g} {unit}).")
+        else:
+            lead = localized(msg, "Battery specs are unknown.", "مواصفات البطارية مش معروفة.")
+    elif metric == "value" or (intent == "recommend" and metric is None):
+        winner = next((p for p in products if p["price_egp"] is not None), None)
+        if winner:
+            reasons = ", ".join(winner["reasons"])
+            lead += " " + localized(msg, f"Best value by our score: **{winner['name']}**.",
+                                    f"أفضل قيمة حسب التقييم: **{winner['name']}**.")
+            if reasons:
+                lead += f" ({reasons})"
+    lines = [item for item in (note, lead) if item]
+    for product in products:
+        amount = product["price_egp"]
+        price = localized(msg, "Price unavailable", "السعر غير متاح") if amount is None else localized(
+            msg, f"EGP {amount:,}", f"{amount:,} جنيه")
+        lines.append(f"• {product['name']}: {price}")
+    if any(not p.get("price_url") for p in products):
+        lines.append(localized(msg, "Unsourced prices are demo values.", "الأسعار من غير مصدر بيانات تجريبية."))
+    lines.append(localized(msg, f"Catalog snapshot ({last_updated}); not live prices.",
+                           f"دي أسعار من الكتالوج بتاريخ {last_updated}، مش أسعار لحظية."))
+    return {"reply": "\n".join(lines), "catalog_last_updated": last_updated}

@@ -13,7 +13,7 @@ export default function UserPage({ user, onLogout }) {
       <p className="notice">
         Prices come from a catalog snapshot and are not live. Please check the store before buying.
       </p>
-      <ChatWindow />
+      <ChatWindow key={user.sub || user.email} userId={user.sub || user.email} />
     </div>
   );
 }

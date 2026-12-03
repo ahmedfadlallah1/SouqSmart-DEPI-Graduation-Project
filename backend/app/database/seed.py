@@ -1,4 +1,5 @@
 import csv
+from urllib.parse import urlparse
 from datetime import datetime
 
 from app.config import CATALOG_PATH, CATEGORIES
@@ -7,8 +8,7 @@ from app.database.models import create_tables
 
 # Columns that must have a value in every row.
 REQUIRED_COLUMNS = [
-    "name", "brand", "category", "price_egp",
-    "description", "review_excerpt", "source", "last_updated",
+    "name", "brand", "category", "description", "source", "last_updated",
 ]
 
 # Columns that hold numbers.
@@ -47,7 +47,7 @@ def clean_row(row, line_number):
         if cleaned[column] is not None:
             cleaned[column] = convert_to_number(cleaned[column], column, line_number, float)
 
-    if cleaned["price_egp"] <= 0:
+    if cleaned["price_egp"] is not None and cleaned["price_egp"] <= 0:
         raise ValueError(f"Line {line_number}: price must be greater than 0")
 
     try:
@@ -55,6 +55,16 @@ def clean_row(row, line_number):
     except ValueError:
         raise ValueError(f"Line {line_number}: last_updated must look like 2026-11-17")
 
+    for col in ("spec_url", "price_url", "review_url", "verified_on"):
+        cleaned.setdefault(col, None)
+    for col in ("spec_url", "price_url", "review_url"):
+        if cleaned[col]:
+            url = urlparse(cleaned[col])
+            if url.scheme != "https" or not url.hostname or url.username or not cleaned["verified_on"]:
+                raise ValueError(f"Line {line_number}: {col} needs a source URL and verification date")
+    if cleaned["verified_on"]:
+        datetime.strptime(cleaned["verified_on"], "%Y-%m-%d")
+    cleaned["review_excerpt"] = cleaned.get("review_excerpt") or ""
     return cleaned
 
 
@@ -71,18 +81,28 @@ def read_catalog_file():
 
 def insert_products(connection, products):
     # Remove the old products first, so running the seed again never creates duplicates.
-    connection.execute("DELETE FROM products")
+    existing = {r["name"] for r in connection.execute("SELECT name FROM products")}
+    removed = existing - {p["name"] for p in products}
+    connection.executemany("DELETE FROM products WHERE name=?", [(name,) for name in removed])
 
     sql = """
         INSERT INTO products (
             name, brand, category, price_egp, ram_gb, storage_gb, battery_mah,
             battery_hours, camera_mp, screen_inches, processor, noise_cancelling,
-            description, review_excerpt, source, last_updated
+            description, review_excerpt, source, last_updated, spec_url, price_url, review_url, verified_on
         ) VALUES (
             :name, :brand, :category, :price_egp, :ram_gb, :storage_gb, :battery_mah,
             :battery_hours, :camera_mp, :screen_inches, :processor, :noise_cancelling,
-            :description, :review_excerpt, :source, :last_updated
-        )
+            :description, :review_excerpt, :source, :last_updated, :spec_url, :price_url, :review_url, :verified_on
+        ) ON CONFLICT(name) DO UPDATE SET
+            brand=excluded.brand, category=excluded.category, price_egp=excluded.price_egp,
+            ram_gb=excluded.ram_gb, storage_gb=excluded.storage_gb, battery_mah=excluded.battery_mah,
+            battery_hours=excluded.battery_hours, camera_mp=excluded.camera_mp,
+            screen_inches=excluded.screen_inches, processor=excluded.processor,
+            noise_cancelling=excluded.noise_cancelling, description=excluded.description,
+            review_excerpt=excluded.review_excerpt, source=excluded.source, last_updated=excluded.last_updated,
+            spec_url=excluded.spec_url, price_url=excluded.price_url, review_url=excluded.review_url,
+            verified_on=excluded.verified_on
     """
     for product in products:
         connection.execute(sql, product)
@@ -100,16 +120,16 @@ def print_summary(connection):
 
     print("Catalog loaded:")
     for row in rows:
-        print(f"  {row['category']:<11} {row['total']:>2} products   "
-              f"EGP {row['cheapest']:,} - {row['most_expensive']:,}")
+        span = (f"EGP {row['cheapest']:,} - {row['most_expensive']:,}"
+                if row["cheapest"] is not None else "no prices available")
+        print(f"  {row['category']:<11} {row['total']:>2} products   {span}")
 
 
 def seed_database():
     try:
         products = read_catalog_file()
     except (ValueError, FileNotFoundError) as error:
-        print(f"Could not load the catalog: {error}")
-        return
+        raise SystemExit(f"Could not load the catalog: {error}")
 
     connection = get_connection()
     try:

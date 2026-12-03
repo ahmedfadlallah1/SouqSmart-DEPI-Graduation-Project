@@ -8,3 +8,9 @@ venv/
 node_modules/
 *.swp
 dist/
+.pytest_cache/
+*.db-wal
+*.db-shm
+backend/data/chroma/
+.env.*
+!.env.example

@@ -3,15 +3,16 @@ import chromadb
 from chromadb.utils import embedding_functions
 
 from app.config import CHROMA_PATH, EMBEDDING_MODEL
-from app.tools.search import search_products
+from app.tools.search import catalog_revision, search_products
+from app.tools.scoring import build_spec_list
 
-COLLECTION_NAME = "products"
+COLLECTION_NAME = "products_multilingual_v2"
 
 _embedding_function = None
 
 
 def get_embedding_function():
-    """Load the embedding model once. The first run downloads it (about 90 MB)."""
+    """Load the multilingual model; the first index build downloads it."""
     global _embedding_function
     if _embedding_function is None:
         _embedding_function = embedding_functions.SentenceTransformerEmbeddingFunction(
@@ -29,8 +30,16 @@ def get_collection():
 
 def make_document_text(product):
     """The text that gets turned into an embedding."""
-    return (f"{product['name']} ({product['brand']} {product['category']}). "
-            f"{product['description']} Customer review: {product['review_excerpt']}")
+    category_labels = {"phones": "موبايل هاتف", "laptops": "لابتوب كمبيوتر", "headphones": "سماعة صوت"}
+    spec_labels = {"Battery": "بطارية", "Battery life": "مدة البطارية", "Main camera": "كاميرا",
+                   "Storage": "مساحة تخزين", "RAM": "رام ذاكرة", "Noise cancelling": "عزل الضوضاء",
+                   "Processor": "معالج", "Screen": "شاشة"}
+    specs = ", ".join(f"{x['label']} {spec_labels.get(x['label'], '')}: {x['value']}"
+                      for x in build_spec_list(product))
+    review = f" Verified review: {product['review_excerpt']}" if product.get("review_url") else ""
+    category = product["category"]
+    return (f"{product['name']} ({product['brand']} {category} {category_labels[category]}). "
+            f"{product['description']} {specs}.{review}")
 
 
 def build_index():
@@ -49,11 +58,12 @@ def build_index():
             {
                 "category": product["category"],
                 "brand_lower": product["brand"].lower(),
-                "price_egp": product["price_egp"],
+                **({"price_egp": product["price_egp"]} if product["price_egp"] is not None else {}),
             }
             for product in products
         ],
     )
+    (CHROMA_PATH / "catalog-revision.txt").write_text(catalog_revision() + ":specs-v2", encoding="ascii")
     return len(products)
 
 
@@ -76,6 +86,9 @@ def build_filter(category, max_price, brands):
 
 def semantic_search(text, category=None, max_price=None, brands=None, top_n=6):
     """Return the ids of the products closest in meaning to the text, best first."""
+    stamp = CHROMA_PATH / "catalog-revision.txt"
+    if not stamp.exists() or stamp.read_text(encoding="ascii") != catalog_revision() + ":specs-v2":
+        return []
     collection = get_collection()
     if collection.count() == 0:
         return []

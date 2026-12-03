@@ -143,7 +143,7 @@ def test_preferences_are_remembered_between_messages(fake_llm):
     result = run_agent("s1", "only Samsung")
 
     # The saved preferences and the earlier chat were sent to the AI...
-    last_prompt = fake_llm.calls[-2]["messages"]  # the call before the answer-writing call
+    last_prompt = fake_llm.calls[-1]["messages"]  # the structured parsing request
     assert '"max_price": 15000' in last_prompt[-1]["content"]
     assert any(message["content"] == "phone under 15000 with good camera" for message in last_prompt)
     # ...and the results follow the new preferences.
@@ -182,8 +182,8 @@ def test_comparing_products_from_different_categories_is_refused(fake_llm):
 def test_comparing_an_unknown_product_explains_the_problem(fake_llm):
     fake_llm.understanding = {"intent": "compare", "product_names": ["iphone 15", "Nokia 3310"]}
     result = run_agent("s1", "compare iPhone 15 and Nokia 3310")
-    assert result["products"] == []
-    assert "could not find" in result["reply"]
+    assert [p["name"] for p in result["products"]] == ["Apple iPhone 15"]
+    assert "could not find" in result["reply"] and "Nokia 3310" in result["reply"]
 
 
 # ---------- The cache ----------
@@ -211,7 +211,7 @@ def test_cached_answer_still_starts_the_conversation(fake_llm):
     fake_llm.understanding = {**PHONE_REQUEST, "brands": ["Xiaomi"]}
     result, from_cache = answer_message("bob", "only Xiaomi")
     assert from_cache is False
-    assert '"max_price": 15000' in fake_llm.calls[-2]["messages"][-1]["content"]
+    assert '"max_price": 15000' in fake_llm.calls[-1]["messages"][-1]["content"]
     assert all(product["brand"] == "Xiaomi" for product in result["products"])
 
 

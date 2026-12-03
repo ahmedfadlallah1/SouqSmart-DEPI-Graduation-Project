@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import time
 
@@ -6,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.agent import answer_message
 from app.agent.llm import LLMNotConfiguredError
+from app.agent.memory import get_session
 from app.auth import current_user
 from app.monitoring import log_request
 from app.observability import chat_trace
@@ -23,6 +25,17 @@ def milliseconds_since(start_time):
     return round((time.perf_counter() - start_time) * 1000, 1)
 
 
+def scoped_session(user, session_id):
+    return hashlib.sha256(f"{user['sub']}:{session_id}".encode()).hexdigest()
+
+
+@router.get("/chat/{session_id}")
+def chat_history(session_id: str, user=Depends(current_user)):
+    if not 1 <= len(session_id) <= 100:
+        raise HTTPException(status_code=400, detail="Invalid session id.")
+    return {"turns": get_session(scoped_session(user, session_id))["turns"]}
+
+
 @router.post("/chat")
 def chat(request: ChatRequest, user=Depends(current_user)):
     start_time = time.perf_counter()
@@ -32,7 +45,7 @@ def chat(request: ChatRequest, user=Depends(current_user)):
 
     with chat_trace(user, request.session_id, message) as trace:
         try:
-            result, came_from_cache = answer_message(request.session_id, message)
+            result, came_from_cache = answer_message(scoped_session(user, request.session_id), message)
         except LLMNotConfiguredError:
             log_request(message, None, None, milliseconds_since(start_time), False, [],
                         is_error=True, user=user)
@@ -52,9 +65,10 @@ def chat(request: ChatRequest, user=Depends(current_user)):
 
         response_time_ms = milliseconds_since(start_time)
         compared_names = ([product["name"] for product in result["products"]]
-                          if result["comparison"] else [])
+                          if result["comparison"] and result["intent"] == "compare" else [])
         log_request(message, result["preferences"]["category"], result["preferences"]["max_price"],
-                    response_time_ms, came_from_cache, compared_names, user=user)
+                    response_time_ms, came_from_cache, compared_names, user=user,
+                    operation=result["intent"])
 
         if trace:
             trace.update(

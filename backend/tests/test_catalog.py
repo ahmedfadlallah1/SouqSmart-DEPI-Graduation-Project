@@ -47,11 +47,10 @@ def test_valid_row_is_accepted():
     assert cleaned["storage_gb"] is None
 
 
-def test_missing_price_is_rejected():
+def test_missing_price_is_kept_as_unavailable():
     row = make_valid_row()
     row["price_egp"] = ""
-    with pytest.raises(ValueError):
-        clean_row(row, line_number=2)
+    assert clean_row(row, line_number=2)["price_egp"] is None
 
 
 def test_unknown_category_is_rejected():

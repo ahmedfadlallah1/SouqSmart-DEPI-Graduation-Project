@@ -1,3 +1,5 @@
+import re
+
 # The rule-based value score. 
 # value score (0 to 100) = 70% quality score + 30% price score
 #   quality score: how good the specs are (battery, RAM, ...), compared with a fixed range
@@ -22,6 +24,7 @@ SPEC_RULES = {
         "storage": {"column": "storage_gb", "label": "Storage", "unit": "GB", "worst": 64, "best": 512},
     },
     "laptops": {
+        "processor": {"column": "processor", "label": "Processor", "unit": "", "worst": 0, "best": 1, "tier": True},
         "battery": {"column": "battery_hours", "label": "Battery life", "unit": "hours", "worst": 4, "best": 16},
         "ram": {"column": "ram_gb", "label": "RAM", "unit": "GB", "worst": 4, "best": 16},
         "storage": {"column": "storage_gb", "label": "Storage", "unit": "GB", "worst": 128, "best": 512},
@@ -45,7 +48,7 @@ def build_spec_list(product):
     """A list like [{"label": "Battery", "value": "5500 mAh"}, ...] ready to show on a card."""
     specs = []
     for rule in SPEC_RULES[product["category"]].values():
-        value = product[rule["column"]]
+        value = product.get(rule["column"])
         if value is None:
             continue
         if rule.get("yes_no"):
@@ -55,6 +58,8 @@ def build_spec_list(product):
         specs.append({"label": rule["label"], "value": text})
 
     for spec in DISPLAY_ONLY_SPECS:
+        if any(spec["column"] == r["column"] for r in SPEC_RULES[product["category"]].values()):
+            continue
         value = product.get(spec["column"])  
         if value is not None:
             specs.append({"label": spec["label"], "value": f"{value} {spec['unit']}".strip()})
@@ -74,11 +79,17 @@ def calculate_quality_score(product, priorities):
     total_weight = 0
 
     for spec_name, rule in SPEC_RULES[product["category"]].items():
-        value = product[rule["column"]]
+        value = product.get(rule["column"])
         if value is None:
             continue  
 
-        spec_score = score_one_spec(value, rule["worst"], rule["best"])
+        if rule.get("tier"):
+            match = re.search(r"(?:core\s+ultra\s+|core\s+i|ryzen\s+)([3579])", str(value), re.I)
+            if not match:
+                continue
+            spec_score = {"3": .35, "5": .65, "7": .85, "9": 1.0}[match.group(1)]
+        else:
+            spec_score = score_one_spec(value, rule["worst"], rule["best"])
         spec_scores[spec_name] = spec_score
 
         weight = PRIORITY_WEIGHT if spec_name in priorities else BASE_WEIGHT
@@ -92,6 +103,8 @@ def calculate_quality_score(product, priorities):
 
 def calculate_price_score(price, budget):
     """1.0 means almost free, 0.0 means the price is at (or above) the budget."""
+    if price is None or not budget:
+        return 0.0
     score = 1 - price / budget #example: 1 - 2000 / 4000 = 0.5 score for a product that costs half the budget
     return max(0.0, min(1.0, score)) 
 
@@ -128,7 +141,7 @@ def rank_products(products, budget=None, priorities=None):
 
     priorities = priorities or []
     if budget is None:
-        budget = max(product["price_egp"] for product in products)
+        budget = max((p["price_egp"] for p in products if p["price_egp"] is not None), default=None)
 
     ranked_products = []
     for product in products:
@@ -145,5 +158,5 @@ def rank_products(products, budget=None, priorities=None):
         ranked_products.append(ranked_product)
 
     # Highest value score first. If two scores are equal, the cheaper product goes first.
-    ranked_products.sort(key=lambda p: (-p["value_score"], p["price_egp"])) # means: sort by value_score descending, then by price_egp ascending
+    ranked_products.sort(key=lambda p: (-p["value_score"], (p["price_egp"] is None, p["price_egp"] or 0))) # means: sort by value_score descending, then by price_egp ascending
     return ranked_products

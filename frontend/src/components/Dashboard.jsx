@@ -32,7 +32,10 @@ export default function Dashboard({ data }) {
   return (
     <div>
       <div className="tiles">
-        <Tile label="Total searches" value={data.total_requests} />
+        <Tile label="Chat requests" value={data.total_requests} />
+        <Tile label="Catalog searches" value={data.search_count ?? 0} />
+        <Tile label="Explicit comparisons" value={data.comparison_count ?? 0} />
+        <Tile label="Follow-ups" value={data.follow_up_count ?? 0} />
         <Tile label="Unique users" value={data.unique_users} />
         <Tile label="Cache hit rate" value={`${data.cache_hit_rate_percent}%`} />
         <Tile label="Avg time (cached)" value={showMs(data.avg_response_ms_cached)} />
@@ -43,9 +46,9 @@ export default function Dashboard({ data }) {
       </div>
 
       <div className="panels">
-        <BarList title="Searches per day" rows={data.requests_per_day} labelKey="day" />
+        <BarList title="Chat requests per day" rows={data.requests_per_day} labelKey="day" />
         <BarList title="Top categories" rows={data.top_categories} labelKey="name" />
-        <BarList title="Top searches" rows={data.top_queries} labelKey="name" />
+        <BarList title="Top successful messages" rows={data.top_queries} labelKey="name" />
         <BarList title="Most compared products" rows={data.most_compared_products} labelKey="name" />
         <BarList title="Most active users" rows={data.top_users || []} labelKey="name" />
       </div>

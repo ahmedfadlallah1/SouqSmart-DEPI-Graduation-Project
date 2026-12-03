@@ -36,6 +36,17 @@ def send_chat(client, session_id, message):
     return client.post("/api/v1/chat", json={"session_id": session_id, "message": message})
 
 
+def test_history_is_persisted_for_the_correct_account(client, fake_llm):
+    fake_llm.understanding = PHONE_REQUEST
+    response = send_chat(client, "shared-id-test", "phone under 15000")
+    assert response.status_code == 200
+    history = client.get("/api/v1/chat/shared-id-test").json()["turns"]
+    assert len(history) == 1 and history[0]["answer"]["products"]
+    other = {**TEST_USER, "sub": "other-test-user"}
+    other_client = TestClient(app, headers={"Authorization": f"Bearer {create_session_token(other)}"})
+    assert other_client.get("/api/v1/chat/shared-id-test").json() == {"turns": []}
+
+
 # ---------- Health and products ----------
 
 def test_health(client):
@@ -152,7 +163,9 @@ def test_analytics_counts_real_requests_and_cache_hits(client, fake_llm):
     assert body["cache_hit_rate_percent"] == 50
     assert body["top_categories"] == [{"name": "phones", "count": 2}]
     assert body["top_queries"][0] == {"name": "phone under 15000", "count": 2}
-    assert body["most_compared_products"][0]["count"] == 2
+    assert body["search_count"] == 2
+    assert body["comparison_count"] == 0
+    assert body["most_compared_products"] == []
     assert body["avg_response_ms_cached"] is not None
     assert body["avg_response_ms_uncached"] is not None
     assert len(body["requests_per_day"]) == 1 and body["requests_per_day"][0]["total"] == 2

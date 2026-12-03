@@ -5,6 +5,8 @@ import logging
 
 import redis
 
+from app.tools.search import catalog_revision
+
 from app.config import CACHE_TTL_SECONDS, REDIS_URL
 
 logger = logging.getLogger(__name__)
@@ -29,7 +31,7 @@ def make_cache_key(message):
     """'Phone under 15000' and '  phone  UNDER 15000 ' should share one cache entry."""
     normalized = " ".join(message.lower().split())
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-    return f"souqsmart:chat:v1:{digest}"
+    return f"souqsmart:chat:v2:{catalog_revision()}:{digest}"
 
 
 def get_cached(key):

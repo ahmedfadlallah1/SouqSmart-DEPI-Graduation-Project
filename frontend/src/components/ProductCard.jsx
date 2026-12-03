@@ -36,7 +36,7 @@ function productSpecs(product) {
   return specs.filter((spec) => spec.value != null);
 }
 
-export default function ProductCard({ product, rank }) {
+export default function ProductCard({ product, rank, onAdd }) {
   const specs = productSpecs(product);
   const isCatalogCard = rank == null;
 
@@ -53,7 +53,7 @@ export default function ProductCard({ product, rank }) {
           : isCatalogCard && <span className="score">{product.brand}</span>}
       </div>
       <h3>{product.name}</h3>
-      <p className="price">EGP {product.price_egp.toLocaleString("en-US")}</p>
+      <p className="price">{product.price_egp == null ? 'Price unavailable' : 'EGP ' + product.price_egp.toLocaleString('en-US')}</p>
 
       {product.reasons?.length > 0 && (
         <div className="chips">
@@ -75,7 +75,15 @@ export default function ProductCard({ product, rank }) {
         </ul>
       )}
 
-      {product.review_excerpt && <p className="review">"{product.review_excerpt}"</p>}
+      {product.review_url && product.review_excerpt && <p className="review">"{product.review_excerpt}"</p>}
+      <p className="small">{product.price_url && product.verified_on ? 'Sourced price snapshot' : 'Price not verified (demo data)'}</p>
+      <div className="source-links">
+        {[[product.spec_url, 'Specs source'], [product.price_url, 'Price source'], [product.review_url, 'Review source']]
+          .filter(([url]) => url?.startsWith('https://')).map(([url, label]) =>
+            <a key={label} href={url} target="_blank" rel="noreferrer">{label}</a>)}
+        {product.verified_on && <span>Checked {product.verified_on}</span>}
+      </div>
+      {onAdd && <button type="button" className="secondary" disabled={product.price_egp == null} onClick={onAdd}>Add or replace in list</button>}
       {product.last_updated && <p className="small">Catalog updated {product.last_updated}</p>}
     </div>
   );

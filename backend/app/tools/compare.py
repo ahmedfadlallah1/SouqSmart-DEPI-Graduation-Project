@@ -39,11 +39,13 @@ def compare_products(products):
     }]
 
     for rule in SPEC_RULES[category].values():
-        values = [product[rule["column"]] for product in products]
+        if rule.get("tier"):
+            continue
+        values = [product.get(rule["column"]) for product in products]
         best_positions = find_best_positions(values)
 
         if rule.get("yes_no"):
-            shown_values = ["Yes" if value == 1 else "No" for value in values]
+            shown_values = [None if value is None else ("Yes" if value == 1 else "No") for value in values]
             label = rule["label"]
         else:
             shown_values = values
@@ -51,6 +53,8 @@ def compare_products(products):
 
         rows.append({"label": label, "values": shown_values, "best_positions": best_positions})
 
+    if category == "laptops":
+        rows.append({"label": "Processor", "values": [p.get("processor") for p in products], "best_positions": []})
     return {
         "category": category,
         "product_names": [product["name"] for product in products],
@@ -73,7 +77,7 @@ def narrow_with_semantic_search(matches, needs_text, category, max_price, brands
 
 
 def recommend_products(category, max_price=None, brands=None, priorities=None,
-                       needs_text=None, top_n=3):
+                       needs_text=None, top_n=3, min_price=None, required=None):
     """Search the catalog, rank the matches by value, and compare the best ones.
 
     needs_text is the user's needs in their own words (for example "good camera").
@@ -81,7 +85,8 @@ def recommend_products(category, max_price=None, brands=None, priorities=None,
     if category is None:
         raise ValueError("A category is required (for example 'phones')")
 
-    matches = search_products(category=category, max_price=max_price, brands=brands)
+    matches = search_products(category=category, max_price=max_price, min_price=min_price,
+                              brands=brands, required=required)
     if needs_text and matches:
         matches = narrow_with_semantic_search(matches, needs_text, category, max_price, brands)
     ranked = rank_products(matches, budget=max_price, priorities=priorities)

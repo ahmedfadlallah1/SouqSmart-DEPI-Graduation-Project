@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 from app.config import CATEGORIES
 from app.database.connection import get_connection
 
@@ -12,7 +15,7 @@ def run_query(sql, values):
     return [dict(row) for row in rows]
 
 
-def search_products(category=None, max_price=None, min_price=None, brands=None):
+def search_products(category=None, max_price=None, min_price=None, brands=None, required=None):
     """Return the products that match ALL the given filters, cheapest first.
     A filter left as None is ignored."""
     conditions = []
@@ -32,6 +35,8 @@ def search_products(category=None, max_price=None, min_price=None, brands=None):
         values.append(max_price)
 
     if min_price is not None:
+        if min_price <= 0 or (max_price and min_price > max_price):
+            raise ValueError('Invalid minimum price or price range')
         conditions.append("price_egp >= ?")
         values.append(min_price)
 
@@ -42,10 +47,15 @@ def search_products(category=None, max_price=None, min_price=None, brands=None):
         conditions.append(f"LOWER(brand) IN ({question_marks})")
         values.extend(brand.strip().lower() for brand in brands)
 
+    if required:
+        if set(required) - {'noise_cancelling'}:
+            raise ValueError('Unsupported required feature')
+        conditions.append('noise_cancelling = 1')
+
     sql = "SELECT * FROM products"
     if conditions:
         sql += " WHERE " + " AND ".join(conditions)
-    sql += " ORDER BY price_egp"
+    sql += " ORDER BY price_egp IS NULL, price_egp, id"
 
     return run_query(sql, values)
 
@@ -56,6 +66,19 @@ def find_products_by_name(text):
     if text == "":
         raise ValueError("Product name must not be empty")
     return run_query(
-        "SELECT * FROM products WHERE LOWER(name) LIKE ? ORDER BY price_egp",
-        [f"%{text}%"],
+        "SELECT * FROM products WHERE INSTR(LOWER(name), ?) > 0 ORDER BY price_egp IS NULL, price_egp, id",
+        [text],
     )
+
+
+def find_products_by_ids(ids):
+    if not ids:
+        return []
+    rows = run_query("SELECT * FROM products WHERE id IN (" + ", ".join("?" for _ in ids) + ")", ids)
+    found = {p["id"]: p for p in rows}
+    return [found[pid] for pid in ids if pid in found]
+
+
+def catalog_revision():
+    raw = json.dumps(search_products(), sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(raw.encode()).hexdigest()[:20]

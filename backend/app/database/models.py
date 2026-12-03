@@ -1,10 +1,10 @@
 CREATE_PRODUCTS_TABLE = """
 CREATE TABLE IF NOT EXISTS products (
-    id               INTEGER PRIMARY KEY,
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
     name             TEXT NOT NULL UNIQUE,
     brand            TEXT NOT NULL,
     category         TEXT NOT NULL,
-    price_egp        INTEGER NOT NULL CHECK (price_egp > 0),
+    price_egp        INTEGER CHECK (price_egp > 0),
     ram_gb           INTEGER,
     storage_gb       INTEGER,
     battery_mah      INTEGER,
@@ -16,7 +16,11 @@ CREATE TABLE IF NOT EXISTS products (
     description      TEXT NOT NULL,
     review_excerpt   TEXT NOT NULL,
     source           TEXT NOT NULL,
-    last_updated     TEXT NOT NULL
+    last_updated     TEXT NOT NULL,
+    spec_url         TEXT,
+    price_url        TEXT,
+    review_url       TEXT,
+    verified_on      TEXT
 )
 """
 
@@ -41,10 +45,21 @@ CREATE TABLE IF NOT EXISTS request_logs (
 def create_tables(connection):
     """Create the tables if they do not exist yet. Safe to call many times."""
     connection.execute(CREATE_PRODUCTS_TABLE)
+    product_columns = {row['name']: row for row in connection.execute('PRAGMA table_info(products)')}
+    if product_columns['price_egp']['notnull']:
+        fields = ', '.join(product_columns)
+        with connection:
+            connection.execute('ALTER TABLE products RENAME TO products_legacy')
+            connection.execute(CREATE_PRODUCTS_TABLE)
+            connection.execute(f'INSERT INTO products ({fields}) SELECT {fields} FROM products_legacy')
+            connection.execute('DROP TABLE products_legacy')
+    connection.execute('CREATE TABLE IF NOT EXISTS chat_sessions (id TEXT PRIMARY KEY, state TEXT NOT NULL)')
     connection.execute(CREATE_REQUEST_LOGS_TABLE)
 
     # Add identity fields to existing databases without discarding prior monitoring data.
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(request_logs)")}
+    if "operation" not in columns:
+        connection.execute("ALTER TABLE request_logs ADD COLUMN operation TEXT NOT NULL DEFAULT 'legacy'")
     if "user_id" not in columns:
         connection.execute("ALTER TABLE request_logs ADD COLUMN user_id TEXT")
     if "user_email" not in columns:

@@ -21,6 +21,8 @@ class AgentState(TypedDict, total=False):
     intent: str
     reply: str
     product_names: list
+    product_ids: list
+    metric: str | None
     products: list
     comparison: dict | None
     search_message: str
@@ -30,7 +32,7 @@ class AgentState(TypedDict, total=False):
 def choose_next_step(state):
     if state["intent"] == "recommend":
         return "search"
-    if state["intent"] == "compare":
+    if state["intent"] in ("compare", "follow_up"):
         return "compare"
     return "finish"
 
@@ -70,17 +72,19 @@ def run_agent(session_id, message):
     final_state = get_graph().invoke({
         "user_message": message,
         "history": list(session["history"]),
+        "product_ids": list(session["product_ids"]),
         "preferences": copy.deepcopy(session["preferences"]), #any changes made by the agent should not affect the saved preferences until the end
     })
 
     result = {
         "reply": final_state["reply"],
+        "intent": final_state["intent"],
         "products": final_state.get("products", []),
         "comparison": final_state.get("comparison"),
         "preferences": final_state["preferences"],
         "catalog_last_updated": final_state.get("catalog_last_updated"),
     }
-    save_turn(session_id, message, result["reply"], result["preferences"])
+    save_turn(session_id, message, result)
     return result
 
 
@@ -95,7 +99,7 @@ def answer_message(session_id, message):
     if cache_key:
         cached_result = get_cached(cache_key)
         if cached_result:
-            save_turn(session_id, message, cached_result["reply"], cached_result["preferences"])
+            save_turn(session_id, message, cached_result)
             return cached_result, True
 
     result = run_agent(session_id, message)

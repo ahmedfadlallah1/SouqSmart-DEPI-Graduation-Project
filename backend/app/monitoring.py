@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 def log_request(query_text, category, max_price, response_time_ms, cache_hit,
-                compared_products, is_error=False, user=None):
+                compared_products, is_error=False, user=None, operation=None):
     """Save one request. A logging problem must never break the user's request."""
     user = user or {}
     connection = get_connection()
@@ -20,12 +20,12 @@ def log_request(query_text, category, max_price, response_time_ms, cache_hit,
         connection.execute(
             """
             INSERT INTO request_logs
-                (query_text, category, max_price, response_time_ms, cache_hit, compared_products, is_error, user_id, user_email)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (query_text, category, max_price, response_time_ms, cache_hit, compared_products, is_error, user_id, user_email, operation)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (query_text, category, max_price, response_time_ms,
              1 if cache_hit else 0, json.dumps(compared_products), 1 if is_error else 0,
-             user.get("sub"), user.get("email")),
+             user.get("sub"), user.get("email"), operation or ("error" if is_error else "other")),
         )
         connection.commit()
     except sqlite3.Error as error:
@@ -50,6 +50,9 @@ def get_analytics_summary():
             SELECT COUNT(*) AS total,
                    COALESCE(SUM(cache_hit), 0) AS cache_hits,
                    COALESCE(SUM(is_error), 0) AS errors,
+                   SUM(CASE WHEN operation = 'recommend' THEN 1 ELSE 0 END) AS searches,
+                   SUM(CASE WHEN operation = 'compare' THEN 1 ELSE 0 END) AS comparisons,
+                   SUM(CASE WHEN operation = 'follow_up' THEN 1 ELSE 0 END) AS follow_ups,
                    COUNT(DISTINCT COALESCE(user_email, 'anonymous')) AS unique_users,
                    AVG(CASE WHEN is_error = 0 THEN response_time_ms END) AS avg_response_ms,
                    AVG(CASE WHEN cache_hit = 1 AND is_error = 0 THEN response_time_ms END) AS avg_cached_ms,
@@ -86,7 +89,7 @@ def get_analytics_summary():
 
         compared_rows = fetch_all(connection, """
             SELECT compared_products FROM request_logs
-            WHERE compared_products != '[]' ORDER BY id DESC LIMIT 1000
+            WHERE operation = 'compare' AND compared_products != '[]' ORDER BY id DESC LIMIT 1000
         """)
     finally:
         connection.close()
@@ -102,6 +105,9 @@ def get_analytics_summary():
 
     return {
         "total_requests": total,
+        "search_count": totals["searches"] or 0,
+        "comparison_count": totals["comparisons"] or 0,
+        "follow_up_count": totals["follow_ups"] or 0,
         "cache_hits": totals["cache_hits"],
         "cache_hit_rate_percent": hit_rate,
         "error_count": totals["errors"],

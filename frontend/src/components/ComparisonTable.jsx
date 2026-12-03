@@ -14,7 +14,7 @@ export default function ComparisonTable({ comparison }) {
               <td>{row.label}</td>
               {row.values.map((value, position) => (
                 <td key={position} className={row.best_positions.includes(position) ? "winner" : ""}>
-                  {typeof value === "number" ? value.toLocaleString("en-US") : value ?? "-"}
+                  {typeof value === "number" ? value.toLocaleString("en-US") : value ?? (row.label === 'Price (EGP)' ? 'Unavailable' : 'Unknown')}
                 </td>
               ))}
             </tr>

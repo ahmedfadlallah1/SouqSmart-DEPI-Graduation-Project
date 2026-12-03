@@ -1,73 +1,101 @@
-<!-- @format -->
+# SouqSmart
 
-# SouqSmart (backend)
+SouqSmart is a graduation project for Egyptian shoppers. It compares phones, laptops and headphones in EGP. The app uses React and Vite, FastAPI, SQLite, LangGraph, optional Groq, Chroma, Redis and Langfuse.
 
-AI shopping assistant API for Egyptian shoppers: FastAPI + SQLite + Chroma (RAG) + LangGraph + Groq + Redis.
+Upstream: [Shahd-Abdalghny/DEPI-PROJECT](https://github.com/Shahd-Abdalghny/DEPI-PROJECT). This repository preserves the original Git history and contributors. The catalog is a demonstration dataset, not a store, checkout or live price feed.
 
-## Important: the catalog is SAMPLE DATA
+## What changed
 
-`backend/data/catalog.csv` has real product names, but prices, specs and review excerpts are
-**unverified placeholders** (the reviews were written for this project). Replace them with
-verified data before real use, and update `source` / `last_updated`.
+| Area | What the user gets |
+| --- | --- |
+| Chat context | Compare named products and ask about the same set again. The assistant retrieves the latest catalog rows for that set instead of searching for new products. |
+| Prices and comparisons | Lowest price, battery and best value are separate questions. Catalog prices are rendered beside the correct model; the AI does not write price claims. Partial matches name missing products; ambiguous names require clarification. |
+| Filters | Inclusive minimum and maximum EGP prices, brand preferences and mandatory noise cancelling. A mandatory condition excludes unknown values; no above-budget results are inserted silently. |
+| Saved conversations | SQLite stores the messages, product IDs and preferences per authenticated user and conversation. The browser reopens the last conversation and lets you switch or start a new one. The same account and browser are needed to rediscover conversation IDs. |
+| Shopping list | Add a phone, laptop or headphones from the catalog or chat, replace or remove a choice, and see the total and remaining shared budget. It's browser-local and isn't a purchase. |
+| Catalog and UI | Filters and retry on the catalog page; Arabic chat replies, right-to-left text based on the message, and safe bold rendering. Unknown specs and unavailable prices are distinct. |
+| RAG and ranking | Category-specific specs and Arabic labels are included in the search index. Laptop ranking uses a documented CPU family-tier rule, not a benchmark. |
+| Catalog evidence | Separate fields for specs, price and review sources and their verification date. Demo review text is not displayed as real review evidence. Unverified prices remain labeled demo data. |
+| Cache and monitoring | The cache includes a fingerprint of the current catalog. The dashboard counts chat requests, searches, explicit comparisons, follow-ups and errors separately. The cache script measures request count, hits, misses and latency. |
 
-## Run locally
+## Run on Windows
 
-```bash
-# Add your Groq API key to the project-root .env (or copy .env.example first)
-cd backend
-python -m venv .venv
-venv\Scripts\activate
-pip install -r requirements.txt
-python -m app.database.seed          # load catalog.csv into SQLite
-python -m app.tools.semantic         # build the Chroma index (downloads a ~90 MB model once)
-uvicorn app.main:app --reload        # API on http://localhost:8000  (docs: /docs)
+Requirements: Docker Desktop running in Linux container mode and Node.js with npm. Use PowerShell in the repository.
+
+### 1. Configure
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item frontend/.env.example frontend/.env.local
 ```
 
-Set `ADMIN_PASSWORD` and a long random `JWT_SECRET` in the project-root `.env`. Configure `GOOGLE_CLIENT_ID` in `.env` and `VITE_GOOGLE_CLIENT_ID` in `frontend/.env.local` for Google sign-in. Add `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` to enable optional tracing. Keep both `.env` files local; never commit secrets.
+Open `.env` and set a unique `ADMIN_PASSWORD` and a long random `JWT_SECRET`. Set `GOOGLE_CLIENT_ID` in `.env` and the same ID as `VITE_GOOGLE_CLIENT_ID` in `frontend/.env.local` for Google sign-in. Add `http://localhost:5173` as an authorized JavaScript origin in the Google OAuth client. Set `GROQ_API_KEY` for AI interpretation of open-ended shopping questions. Leave optional Langfuse settings empty unless you use that service.
 
-Redis is optional locally (without it, no caching): `docker run -p 6379:6379 redis:7-alpine`.
-The app loads `.env` from the project root. Run everything with Docker instead: `docker compose up --build`.
-After editing the catalog, re-run both the seed and the index commands.
+The catalog, structured recommendations and health endpoint do not need a Groq key or Google sign-in. Chat in the browser requires Google sign-in. The app can answer explicit full-model comparisons and supported follow-ups without Groq; shorthand and open-ended chat need it.
 
-## Endpoints (`/api/v1`)
+### 2. Start the backend
 
-| Method | Path         | Purpose                                                  |
-| ------ | ------------ | -------------------------------------------------------- |
-| GET    | `/health`    | Is the API up? Is Redis / the AI key ready?              |
-| POST   | `/auth/google` | Exchange a Google ID token for a signed API session      |
-| GET    | `/auth/me`   | Return the signed-in user                                |
-| GET    | `/products`  | Browse the catalog (`category`, `max_price`, `brand`)    |
-| POST   | `/recommend` | Recommendation without AI (filters + score + comparison) |
-| POST   | `/chat`      | The signed-in agent: `{"session_id": "...", "message": "..."}` |
-| GET    | `/analytics` | Dashboard numbers (admin password required)              |
-| GET    | `/monitoring` | Service status, recent requests and Langfuse status (admin password required) |
-| GET    | `/monitoring/langfuse/check` | Test the configured Langfuse credentials (admin password required) |
+```powershell
+docker compose up -d --build
+docker compose logs -f backend
+```
 
-## How a chat message flows
+The first Docker build downloads Python dependencies. If port 8000 is already in use, set `SOUQSMART_PORT=8001` in `.env` and `SOUQSMART_DEV_API=http://127.0.0.1:8001` in `frontend/.env.local`, then restart both services. Check [API health](http://localhost:8000/api/v1/health) or [API docs](http://localhost:8000/docs). Press Ctrl+C to exit the log view; the containers stay up.
 
-`routes/chat.py` -> cache check (`cache.py`) -> LangGraph agent (`agent/`): **understand** (AI -> JSON)
--> **search** (`tools/`: SQL filters + Chroma shortlist + score + compare) -> **answer** (AI, facts only,
-then a price check) -> log (`monitoring.py`).
+Optional: set `BUILD_SEMANTIC_INDEX=1` in `.env` and recreate the backend container to build the Chroma index at startup. The multilingual embedding model is downloaded on first build. With no current index, the catalog still uses its exact filters and rule-based score.
 
-## Tests
+### 3. Start the frontend
 
-`python -m pytest` runs 106 tests. They use a temporary database, a fake Redis, a fake AI and fake
-embeddings, so they need no internet, key or server.
-`python scripts/measure_cache.py` measures the cache speed-up against a running API.
+In a second PowerShell window:
 
-## Frontend
-
-```bash
+```powershell
 cd frontend
-npm install
-npm run dev
+npm.cmd ci
+npm.cmd run dev -- --host localhost
 ```
 
-- Catalog: `http://localhost:5173/`
-- Google sign-in is required to open chat: `http://localhost:5173/#/chat`
-- Monitoring: `http://localhost:5173/#/admin`
-- Admin dashboard: `http://localhost:5173/#/admin`
+Open [catalog](http://localhost:5173/), [chat](http://localhost:5173/#/chat) or [admin dashboard](http://localhost:5173/#/admin). If port 5173 is occupied, use `npm.cmd run dev -- --host localhost --port 5174 --strictPort`, include `http://localhost:5174` in `FRONTEND_ORIGINS`, and allow that origin in Google OAuth as well. Use the admin password from `.env`. To stop the backend, run `docker compose down` from the repository root.
 
-Architecture exports: [diagram source](docs/architecture.md), [HTML](docs/architecture.html),
-[SVG image](docs/architecture.svg), and [PNG image](docs/architecture.png).
-# test
+## Verify the changes
+
+Commands from the repository root:
+
+```powershell
+docker compose run --rm backend python -m pytest -q
+cd frontend
+npm.cmd run build
+```
+
+The backend tests use their own temporary SQLite database, fake Redis, fake model calls and fake embeddings. They don't need live service credentials. For the browser demo, sign in and:
+
+1. Ask `قارن أسعار Infinix Note 40 و Xiaomi Redmi Note 14 و Xiaomi Redmi 14C`.
+2. Go back to the catalog and return to chat, or refresh the page.
+3. Ask `مين أرخص واحد من التلاتة دول؟`. The fixture answer is **Xiaomi Redmi 14C at 6,000 EGP**. The same three options should still appear. That price is demo data, not a verified store price.
+4. In the catalog, filter by category and EGP range, then add a laptop and a pair of headphones to the same list. Set a budget and check the total and remainder after replacing or removing an item.
+5. Ask for headphones with required noise cancelling. Try a budget that matches nothing and verify no invalid product is suggested.
+
+For an optional cache benchmark with live Redis and chat, set `SOUQSMART_SESSION_TOKEN` only in your local shell to a valid test-session bearer token, then run `docker compose exec -e SOUQSMART_SESSION_TOKEN backend python scripts/measure_cache.py --url http://localhost:8000/api/v1/chat --repeats 4`. Do not paste the token into any shared report. Clear it from the shell when done. Use a fresh test cache or wait for the old entries to expire if there are no misses.
+
+## Update catalog evidence
+
+Edit `backend/data/catalog.csv` and use this checklist for each exact model and storage variant:
+
+- `spec_url`: manufacturer or official product spec page.
+- `price_url`: actual Egyptian listing for that SKU and price. If no matching listing is confirmed, leave the source empty and the value unverified (or leave the price empty).
+- `review_url`: source for a genuine customer review. Only use short, accurate excerpts, and leave the excerpt and source empty if not available.
+- `verified_on`: actual date the sources were checked (YYYY-MM-DD). `last_updated` is the catalog record date, not a proof of external verification.
+
+See the [17-point acceptance checklist](docs/acceptance-checklist.md) and [catalog evidence status](docs/catalog-evidence.md). Never mark a demo value verified just because a product page exists. After updating the CSV, run:
+
+```powershell
+docker compose exec backend python -m app.database.seed
+docker compose exec backend python -m app.tools.semantic
+```
+
+## What belongs on GitHub
+
+Commit the source, tests, lockfiles, config **examples**, documentation and shareable catalog evidence. Do not commit `.env`, `frontend/.env.local`, virtual environments, `node_modules`, build output, chat databases, or secrets and benchmark tokens. The repo is public; review new files before staging. Use `git status` and `git diff --cached` before each push. In this Windows clone, the `origin` remote stays pointed at upstream; use `git push ahmed HEAD:main` for the destination project. If you clone this GitHub repository directly, push to your own `origin` instead. The API listens on localhost in the included Compose configuration; do not expose the local admin or chat database to the public internet.
+
+The optional Langfuse integration sends traces to the configured provider. Don't enable it for real shopper conversations until privacy and retention requirements are set. This demo stores histories in a local SQLite file; it is not a production privacy or deployment setup.
+
+Architecture: [overview](docs/architecture.md) · [diagram](docs/architecture.svg)
