@@ -11,7 +11,7 @@
 | 7 | History lost after refresh | Save history to SQLite scoped to the signed-in user and restore the selected conversation in the browser. |
 | 8 | Arabic replies and visible markup | Localized catalog replies, automatic text direction and safe bold rendering. |
 | 9 | Catalog fails on startup | Two automatic retries, a manual retry and category/price filters. |
-| 10 | Unverified catalog | Source fields and demo labels; three manufacturer references added. The remaining specs, retail prices and real reviews still need verification. |
+| 10 | Unverified catalog | Source fields and demo labels; ten manufacturer references added. The remaining specs, retail prices and real reviews still need verification. |
 | 11 | Amounts can be assigned to the wrong model | Generate the price text and the comparison rows directly from the same catalog record. |
 | 12 | Unknown price and specs | Keep unknown values nullable and distinguish unknown from explicit No. |
 | 13 | Index ignores important attributes | Index category-specific specs and Arabic terms, with a multilingual model. Real-world relevance still needs live evaluation. |

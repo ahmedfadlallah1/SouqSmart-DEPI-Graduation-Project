@@ -64,9 +64,12 @@ def chat(request: ChatRequest, user=Depends(current_user)):
             raise HTTPException(status_code=500, detail="Something went wrong. Please try again.")
 
         response_time_ms = milliseconds_since(start_time)
+        shown_categories = {p["category"] for p in result["products"]}
+        category = (next(iter(shown_categories)) if len(shown_categories) == 1
+                    else result["preferences"]["category"])
         compared_names = ([product["name"] for product in result["products"]]
                           if result["comparison"] and result["intent"] == "compare" else [])
-        log_request(message, result["preferences"]["category"], result["preferences"]["max_price"],
+        log_request(message, category, result["preferences"]["max_price"],
                     response_time_ms, came_from_cache, compared_names, user=user,
                     operation=result["intent"])
 
@@ -77,7 +80,7 @@ def chat(request: ChatRequest, user=Depends(current_user)):
                     "cached": came_from_cache,
                     "response_time_ms": response_time_ms,
                     "product_count": len(result["products"]),
-                    "category": result["preferences"]["category"],
+                    "category": category,
                 },
             )
 

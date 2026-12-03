@@ -18,6 +18,7 @@ METRICS = {
     "battery": re.compile(r"\b(battery|battery life)\b|بطاري"),
     "value": re.compile(r"\b(best value|value for money)\b|[اأ]فضل قيمة|قيمة مقابل"),
 }
+SHORT_FOLLOW_UP = re.compile(r"^(?:و\s*)?(?:(?:مين|أيه|ايه|ما هو|which(?: is)?)\s+)?(?:ال[اأ]رخص|[اأ]رخص واحد|the cheapest|cheapest|best value|[اأ]فضل قيمة|[اأ]كبر بطارية)[\s?!؟.]*$", re.I)
 RANGE = re.compile(r"(?:من|between|from)\s*([\d,.]+)\s*(ألف|الف|آلاف|k)?\s*(?:ل(?:حد)?|إلى|الى|لـ|and|to|[-–])\s*([\d,.]+)\s*(ألف|الف|آلاف|k)?", re.I)
 
 
@@ -81,7 +82,7 @@ def understand_request(state):
     msg = state["user_message"]
     saved = state["preferences"]
     metric = requested_metric(msg)
-    if metric and REFERENCES.search(msg.lower()):
+    if metric and (REFERENCES.search(msg.lower()) or SHORT_FOLLOW_UP.fullmatch(msg.strip())):
         if state.get("product_ids"):
             return {"intent": "follow_up", "metric": metric, "preferences": saved}
         return {"intent": "other", "preferences": saved, "reply": localized(

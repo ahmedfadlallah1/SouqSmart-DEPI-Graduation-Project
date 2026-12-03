@@ -2,38 +2,43 @@ import { useEffect, useRef, useState } from "react";
 import { saveSessionToken, signInWithGoogle } from "../api.js";
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
-const CLIENT_ID_IS_SET = GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.startsWith("your_");
+const CLIENT_ID_IS_SET = /^[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(GOOGLE_CLIENT_ID);
+let googleScriptPromise;
 const SCRIPT_ID = "google-identity-services";
 
 function loadGoogleScript() {
   if (window.google?.accounts?.id) return Promise.resolve();
-  const existing = document.getElementById(SCRIPT_ID);
-  if (existing) {
-    return new Promise((resolve, reject) => {
-      existing.addEventListener("load", resolve, { once: true });
-      existing.addEventListener("error", () => reject(new Error("Could not load Google sign-in.")), { once: true });
-    });
-  }
-  return new Promise((resolve, reject) => {
+  if (googleScriptPromise) return googleScriptPromise;
+  googleScriptPromise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.id = SCRIPT_ID;
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.defer = true;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("Could not load Google sign-in."));
+    script.onload = () => {
+      if (window.google?.accounts?.id) resolve();
+      else reject(new Error("Google sign-in did not initialize. Check your connection and try again."));
+    };
+    script.onerror = () => reject(new Error("Could not load Google sign-in. Check your connection and try again."));
     document.head.appendChild(script);
+  }).catch((error) => {
+    document.getElementById(SCRIPT_ID)?.remove();
+    googleScriptPromise = undefined;
+    throw error;
   });
+  return googleScriptPromise;
 }
 
 export default function LoginPage({ onLogin }) {
   const buttonRef = useRef(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!CLIENT_ID_IS_SET) return;
     let cancelled = false;
+    setError("");
 
     loadGoogleScript()
       .then(() => {
@@ -63,10 +68,10 @@ export default function LoginPage({ onLogin }) {
           width: 300,
         });
       })
-      .catch((problem) => setError(problem.message));
+      .catch((problem) => { if (!cancelled) setError(problem.message); });
 
     return () => { cancelled = true; };
-  }, [onLogin]);
+  }, [onLogin, retry]);
 
   return (
     <div className="page login-page">
@@ -90,14 +95,16 @@ export default function LoginPage({ onLogin }) {
             </p>
             <p className="small">
               Create the OAuth client at console.cloud.google.com → APIs &amp; Services → Credentials.
-              Authorised JavaScript origin: <code>http://localhost:5173</code>.
+              Authorized JavaScript origin: <code>{window.location.origin}</code>.
             </p>
           </div>
         )}
 
-        {error && <p className="error">{error}</p>}
+        {error && <div role="alert"><p className="error">{error}</p>
+          {CLIENT_ID_IS_SET && <button type="button" className="secondary" onClick={() => setRetry(n => n + 1)}>Try again</button>}
+        </div>}
       </div>
-      <p className="small login-footer">Your email is only used to keep your conversations separate.</p>
+      <p className="small login-footer">Signing in keeps your conversations separate. Local admins can see request activity.</p>
     </div>
   );
 }

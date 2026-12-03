@@ -47,6 +47,17 @@ def test_history_is_persisted_for_the_correct_account(client, fake_llm):
     assert other_client.get("/api/v1/chat/shared-id-test").json() == {"turns": []}
 
 
+def test_named_comparison_reports_the_actual_category(client, fake_llm):
+    fake_llm.understanding = {"intent": "compare", "product_names": ["Xiaomi Redmi 14C", "Infinix Note 40"]}
+    result = send_chat(client, "compare-telemetry", "Compare Xiaomi Redmi 14C and Infinix Note 40")
+    assert result.status_code == 200
+    analytics = client.get("/api/v1/analytics").json()
+    assert analytics["search_count"] == 0
+    assert analytics["comparison_count"] == 1
+    assert analytics["top_categories"] == [{"name": "phones", "count": 1}]
+    assert analytics["recent_requests"][0]["category"] == "phones"
+
+
 # ---------- Health and products ----------
 
 def test_health(client):

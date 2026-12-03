@@ -23,6 +23,9 @@ def test_comparison_and_arabic_cheapest_survive_storage(fake_llm):
     assert "6,000 جنيه" in second["reply"].splitlines()[0]
     assert set(second["comparison"]["product_names"]) == set(TRIO)
     assert not get_session("other-user")["turns"]
+    short_follow_up = run_agent("returning", "مين الأرخص؟")
+    assert short_follow_up["products"][0]["name"] == "Xiaomi Redmi 14C"
+    assert len(fake_llm.calls) == calls
 
 
 def test_mandatory_feature_and_inclusive_range():
