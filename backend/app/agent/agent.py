@@ -1,0 +1,104 @@
+
+#   START -> understand -> (recommend) -> search  -> answer -> END
+#                       -> (compare)   -> compare -> answer -> END
+#                       -> (other)     -> END        (greetings, or a question for the user)
+
+import copy
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from app.agent.memory import get_session, save_turn
+from app.agent.nodes import (compare_named_products, search_catalog, understand_request,
+                             write_answer)
+from app.cache import get_cached, make_cache_key, save_cached
+
+
+class AgentState(TypedDict, total=False):
+    user_message: str
+    history: list
+    preferences: dict
+    intent: str
+    reply: str
+    product_names: list
+    products: list
+    comparison: dict | None
+    search_message: str
+    catalog_last_updated: str | None
+
+
+def choose_next_step(state):
+    if state["intent"] == "recommend":
+        return "search"
+    if state["intent"] == "compare":
+        return "compare"
+    return "finish"
+
+
+def build_graph():
+    graph = StateGraph(AgentState)
+    graph.add_node("understand", understand_request)
+    graph.add_node("search", search_catalog)
+    graph.add_node("compare", compare_named_products)
+    graph.add_node("answer", write_answer)
+
+    graph.add_edge(START, "understand")
+    graph.add_conditional_edges(
+        "understand", choose_next_step,
+        {"search": "search", "compare": "compare", "finish": END},
+    )
+    graph.add_edge("search", "answer")
+    graph.add_edge("compare", "answer")
+    graph.add_edge("answer", END)
+    return graph.compile()
+
+
+_graph = None
+
+
+def get_graph():
+    global _graph
+    if _graph is None:
+        _graph = build_graph()
+    return _graph
+
+
+def run_agent(session_id, message):
+    """Run the workflow for one message and remember the conversation."""
+    session = get_session(session_id)
+
+    final_state = get_graph().invoke({
+        "user_message": message,
+        "history": list(session["history"]),
+        "preferences": copy.deepcopy(session["preferences"]), #any changes made by the agent should not affect the saved preferences until the end
+    })
+
+    result = {
+        "reply": final_state["reply"],
+        "products": final_state.get("products", []),
+        "comparison": final_state.get("comparison"),
+        "preferences": final_state["preferences"],
+        "catalog_last_updated": final_state.get("catalog_last_updated"),
+    }
+    save_turn(session_id, message, result["reply"], result["preferences"])
+    return result
+
+
+def answer_message(session_id, message):
+    """Answer a message, using the cache when possible. Returns (result, came_from_cache).
+
+    Only the FIRST message of a conversation is cached. Later messages depend on what was
+    said before ("make it Samsung only"), so the same text can need a different answer."""
+    session = get_session(session_id)
+    cache_key = make_cache_key(message) if len(session["history"]) == 0 else None
+
+    if cache_key:
+        cached_result = get_cached(cache_key)
+        if cached_result:
+            save_turn(session_id, message, cached_result["reply"], cached_result["preferences"])
+            return cached_result, True
+
+    result = run_agent(session_id, message)
+    if cache_key:
+        save_cached(cache_key, result)
+    return result, False

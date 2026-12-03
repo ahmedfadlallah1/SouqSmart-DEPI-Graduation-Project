@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="SouqSmart system architecture diagram">
+    <title>SouqSmart — Project Architecture</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Arial, Helvetica, sans-serif;
+        color: #1e293b;
+        background: #f5f8fc;
+      }
+      body { margin: 0; padding: 24px; }
+      main { max-width: 1500px; margin: auto; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      h1 { margin: 0; color: #1d4ed8; font-size: 1.6rem; }
+      a { color: #1d4ed8; }
+      .diagram { overflow: auto; margin-top: 20px; border: 1px solid #dbe3ef; border-radius: 12px; background: #fff; }
+      img { display: block; width: 100%; min-width: 900px; height: auto; }
+      @media print {
+        body { padding: 0; background: #fff; }
+        main { max-width: none; }
+        header a { display: none; }
+        .diagram { border: 0; overflow: visible; }
+        img { min-width: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>SouqSmart — Project Architecture</h1>
+        <a href="./architecture.svg" download>Download the SVG image</a>
+      </header>
+      <div class="diagram">
+        <img src="./architecture.svg" alt="SouqSmart frontend, API, chat workflow, services, and catalog preparation diagram">
+      </div>
+    </main>
+  </body>
+</html>

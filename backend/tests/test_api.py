@@ -1,0 +1,167 @@
+import json
+
+import pytest
+import redis
+from fastapi.testclient import TestClient
+
+from app import config
+from app.auth import create_session_token
+from app.main import app
+
+TEST_USER = {"sub": "test-user-1", "email": "tester@example.com", "name": "Tester", "picture": None}
+
+PHONE_REQUEST = {
+    "intent": "recommend", "category": "phones", "max_price": 15000,
+    "brands": [], "priorities": ["camera", "battery"], "needs_text": None,
+}
+
+
+def answer_using_first_product(messages):
+    facts = json.loads(messages[-1]["content"])
+    first = facts["products"][0]
+    return f"I recommend {first['name']} at EGP {first['price_egp']:,}."
+
+
+@pytest.fixture
+def client():
+    # New chat/auth integration tests use an isolated signed-in test identity.
+    headers = {
+        "Authorization": f"Bearer {create_session_token(TEST_USER)}",
+        "X-Admin-Password": config.ADMIN_PASSWORD,
+    }
+    return TestClient(app, headers=headers)
+
+
+def send_chat(client, session_id, message):
+    return client.post("/api/v1/chat", json={"session_id": session_id, "message": message})
+
+
+# ---------- Health and products ----------
+
+def test_health(client):
+    body = client.get("/api/v1/health").json()
+    assert body["status"] == "ok"
+    assert body["cache_available"] is True
+
+
+def test_list_products_with_filters(client):
+    response = client.get("/api/v1/products", params={"category": "phones", "max_price": 10000})
+    assert response.status_code == 200
+    products = response.json()
+    assert len(products) > 0
+    assert all(p["category"] == "phones" and p["price_egp"] <= 10000 for p in products)
+
+
+def test_list_products_with_unknown_category_gives_400(client):
+    assert client.get("/api/v1/products", params={"category": "toasters"}).status_code == 400
+
+
+def test_recommend_endpoint(client):
+    response = client.post("/api/v1/recommend", json={"category": "phones", "max_price": 15000})
+    body = response.json()
+    assert response.status_code == 200
+    assert len(body["products"]) == 3
+    assert body["comparison"] is not None
+
+
+def test_recommend_rejects_bad_input(client):
+    assert client.post("/api/v1/recommend", json={"category": "toasters"}).status_code == 400
+    assert client.post("/api/v1/recommend", json={"category": "phones", "max_price": -1}).status_code == 422
+    assert client.post("/api/v1/recommend", json={}).status_code == 422
+
+
+# ---------- Chat ----------
+
+def test_chat_returns_answer_products_and_timing(client, fake_llm):
+    fake_llm.understanding = PHONE_REQUEST
+    fake_llm.answer = answer_using_first_product
+
+    response = send_chat(client, "s1", "phone under 15000")
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["cached"] is False
+    assert len(body["products"]) == 3
+    assert body["response_time_ms"] >= 0
+    assert body["catalog_last_updated"] == "2026-11-17"
+    assert "EGP" in body["reply"]
+
+
+def test_chat_validates_the_input(client):
+    assert client.post("/api/v1/chat", json={"session_id": "s1", "message": ""}).status_code == 422
+    assert client.post("/api/v1/chat", json={"session_id": "s1", "message": "x" * 501}).status_code == 422
+    assert client.post("/api/v1/chat", json={"message": "hi"}).status_code == 422
+    assert send_chat(client, "s1", "     ").status_code == 400
+
+
+def test_chat_without_an_api_key_gives_a_clear_503(client, monkeypatch):
+    monkeypatch.setattr("app.config.GROQ_API_KEY", "")
+    response = send_chat(client, "s1", "phone under 15000")
+    assert response.status_code == 503
+    assert "GROQ_API_KEY" in response.json()["detail"]
+
+
+def test_unexpected_errors_give_a_generic_500(client, monkeypatch):
+    def explode(session_id, message):
+        raise RuntimeError("secret internal detail")
+    monkeypatch.setattr("app.routes.chat.answer_message", explode)
+
+    response = send_chat(client, "s1", "hello")
+    assert response.status_code == 500
+    assert "secret" not in response.text  # internal details must not leak to the user
+
+
+def test_chat_still_works_when_redis_is_down(client, fake_llm, monkeypatch):
+    class BrokenRedis:
+        def get(self, key):
+            raise redis.ConnectionError("down")
+
+        def setex(self, key, seconds, value):
+            raise redis.ConnectionError("down")
+
+    monkeypatch.setattr("app.cache.get_client", lambda: BrokenRedis())
+    fake_llm.understanding = PHONE_REQUEST
+    fake_llm.answer = answer_using_first_product
+
+    response = send_chat(client, "s1", "phone under 15000")
+    assert response.status_code == 200
+    assert response.json()["cached"] is False
+
+
+# ---------- Analytics ----------
+
+def test_analytics_when_nothing_has_happened_yet(client):
+    body = client.get("/api/v1/analytics").json()
+    assert body["total_requests"] == 0
+    assert body["cache_hit_rate_percent"] == 0
+    assert body["avg_response_ms_cached"] is None
+    assert body["top_categories"] == []
+
+
+def test_analytics_counts_real_requests_and_cache_hits(client, fake_llm):
+    fake_llm.understanding = PHONE_REQUEST
+    fake_llm.answer = answer_using_first_product
+
+    first = send_chat(client, "alice", "phone under 15000").json()
+    second = send_chat(client, "bob", "Phone under 15000").json()
+    assert (first["cached"], second["cached"]) == (False, True)
+
+    body = client.get("/api/v1/analytics").json()
+    assert body["total_requests"] == 2
+    assert body["cache_hits"] == 1
+    assert body["cache_hit_rate_percent"] == 50
+    assert body["top_categories"] == [{"name": "phones", "count": 2}]
+    assert body["top_queries"][0] == {"name": "phone under 15000", "count": 2}
+    assert body["most_compared_products"][0]["count"] == 2
+    assert body["avg_response_ms_cached"] is not None
+    assert body["avg_response_ms_uncached"] is not None
+    assert len(body["requests_per_day"]) == 1 and body["requests_per_day"][0]["total"] == 2
+    assert body["recent_requests"][0]["cache_hit"] == 1
+
+
+def test_failed_requests_are_counted_as_errors(client, monkeypatch):
+    monkeypatch.setattr("app.config.GROQ_API_KEY", "")
+    send_chat(client, "s1", "phone under 15000")
+    body = client.get("/api/v1/analytics").json()
+    assert body["error_count"] == 1
+    assert body["top_categories"] == []

@@ -1,0 +1,51 @@
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+PROJECT_DIR = BACKEND_DIR.parent
+load_dotenv(PROJECT_DIR / ".env")
+
+DATABASE_PATH = BACKEND_DIR / "data" / "souqsmart.db"
+CATALOG_PATH = BACKEND_DIR / "data" / "catalog.csv"
+CHROMA_PATH = BACKEND_DIR / "data" / "chroma"
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")  # The password for the admin dashboard.
+if not ADMIN_PASSWORD:
+    raise ValueError("ADMIN_PASSWORD is not configured.")
+# The product categories in the catalog.
+# Used by the seed script and by search.
+CATEGORIES = ["phones", "laptops", "headphones"]
+
+
+# All API addresses start with this.
+API_PREFIX = "/api/v1"
+
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+# How long a cached answer is reused.
+CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "600"))
+
+# The websites that are allowed to call the API from a browser.
+FRONTEND_ORIGINS = os.getenv("FRONTEND_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000").split(",")
+
+# The embedding model used for semantic search 
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+
+
+# Google sign-in uses a server-signed session token; keep the signing secret out of Git.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+if not JWT_SECRET:
+    raise ValueError("JWT_SECRET is not configured.")
+TOKEN_ALGORITHM = "HS256"
+SESSION_TOKEN_TTL_SECONDS = int(os.getenv("SESSION_TOKEN_TTL_SECONDS", str(24 * 60 * 60)))
+
+# Langfuse stays optional so local development works without tracing credentials.
+LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
+LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
+LANGFUSE_ENABLED = bool(LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY)
