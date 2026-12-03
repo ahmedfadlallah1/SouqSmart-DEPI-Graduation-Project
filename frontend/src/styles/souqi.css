@@ -1,15 +1,27 @@
+.souqi-viewport {
+  position:fixed; inset:0; z-index:4; overflow:clip; pointer-events:none;
+}
+.souqi[data-glide="up"] { --souqi-rise:-86px; }
+.souqi[data-glide="down"] { --souqi-rise:-9px; }
+@keyframes souqi-enter {
+  from { opacity:0; transform:translate(var(--souqi-inset),12px) scale(.86); }
+  67% { opacity:1; transform:translate(calc(var(--souqi-inset) * -.08),-7px) scale(1.035); }
+  to { opacity:1; transform:translate(0,0) scale(1); }
+}
 .souqi {
   --souqi-surface:#fbfdff;
   --souqi-text:#12233d;
   --souqi-border:#cdddf5;
   --souqi-action:#2454d6;
   --souqi-shadow:0 13px 36px #152d6330;
-  position:fixed; z-index:4;
+  --souqi-inset:90px;
+  position:absolute; transform:translateY(var(--souqi-rise,0px));
+  transition:transform .44s cubic-bezier(.2,.75,.3,1);
   inset-inline-end:max(20px,env(safe-area-inset-right));
   inset-block-end:max(18px,env(safe-area-inset-bottom));
   display:flex; align-items:flex-end;
 }
-[dir="rtl"] .souqi { inset-inline-end:max(20px,env(safe-area-inset-left)); }
+[dir="rtl"] .souqi { --souqi-inset:-90px; inset-inline-end:max(20px,env(safe-area-inset-left)); }
 :root[data-theme="dark"] .souqi {
   --souqi-surface:#1b2a43;
   --souqi-text:#edf4ff;
@@ -24,7 +36,8 @@
   background:transparent; border:0; box-shadow:none; border-radius:14px;
   cursor:pointer; -webkit-tap-highlight-color:transparent;
 }
-.souqi-art { display:block; width:82px; height:auto; overflow:visible; }
+.souqi-trigger, .souqi-bubble { pointer-events:auto; }
+.souqi-art { display:block; width:82px; height:auto; overflow:visible; animation:souqi-enter .78s cubic-bezier(.22,.65,.3,1) both; }
 .souqi-arm { transform-box:view-box; transform-origin:58px 66px; }
 .souqi-bubble {
   position:absolute; inset-block-end:8px; inset-inline-end:calc(100% + 12px);
@@ -33,6 +46,7 @@
   border:1px solid var(--souqi-border); border-radius:19px; box-shadow:var(--souqi-shadow);
   padding:15px; text-align:start;
 }
+.souqi-bubble:not([hidden]) { animation:souqi-enter .42s .12s both; }
 .souqi-bubble::after {
   content:""; position:absolute; inset-inline-end:-6px; inset-block-end:20px;
   width:10px; height:10px; background:var(--souqi-surface);
@@ -57,11 +71,15 @@
   .souqi, [dir="rtl"] .souqi { inset-inline-end:max(7px,env(safe-area-inset-right)); inset-block-end:max(8px,env(safe-area-inset-bottom)); }
   [dir="rtl"] .souqi { inset-inline-end:max(7px,env(safe-area-inset-left)); }
   .souqi-art { width:50px; }
+  .souqi[data-glide="up"] { --souqi-rise:-34px; }
+  .souqi[data-glide="down"] { --souqi-rise:-4px; }
   .souqi-bubble { width:min(240px,calc(100vw - 77px)); inset-inline-end:calc(100% + 10px); inset-block-end:3px; padding:11px; }
   .souqi a.souqi-chat { min-height:42px; }
   /* Leave space for the closed launcher without shrinking the cards themselves. */
   .catalog-page .product-purchase-actions { padding-inline-end:54px; }
 }
 @media (prefers-reduced-motion:reduce) {
+  .souqi { transform:none; transition:none; }
+  .souqi-art, .souqi-bubble:not([hidden]) { animation:none; }
   .souqi-arm { transform:none !important; }
 }
