@@ -1,6 +1,7 @@
 # Optional Langfuse tracing. If the keys are missing, every function here is a
 # no-op, so local development and the tests need no account or network access.
 
+import hashlib
 import importlib.util
 import logging
 from contextlib import contextmanager
@@ -31,8 +32,8 @@ def get_client():
             )
             _last_error = None
         except Exception as error:
-            _last_error = str(error)
-            logger.warning("Langfuse could not start; tracing stays off: %s", error)
+            _last_error = "Check the Langfuse project settings and backend configuration."
+            logger.warning("Langfuse could not start; tracing stays off (%s)", type(error).__name__)
             return None
     return _client
 
@@ -87,13 +88,13 @@ def check_connection():
             "message": "Connected to Langfuse successfully." if ok else _last_error,
         }
     except Exception as error:
-        _last_error = str(error)
-        logger.warning("Langfuse connection check failed: %s", error)
+        _last_error = "Could not verify the configured Langfuse project. Check the API keys and region."
+        logger.warning("Langfuse connection check failed (%s)", type(error).__name__)
         return {
             **get_status(),
             "ok": False,
             "checked_at": checked_at,
-            "message": f"Could not reach Langfuse: {error}",
+            "message": _last_error,
         }
 
 
@@ -129,7 +130,7 @@ def close(manager):
 
 @contextmanager
 def chat_trace(user, session_id, message):
-    """Trace one chat request, linked to the signed-in Google user."""
+    """Trace one chat request without exporting Google profile details."""
     client = get_client()
     if not client:
         yield None
@@ -144,16 +145,14 @@ def chat_trace(user, session_id, message):
         yield None
         return
 
-    attributes_manager, _ = enter(propagate_attributes(
-        user_id=user["sub"],
-        session_id=session_id,
-        metadata={"email": user["email"], "name": user["name"]},
-    ))
+    # Keep traces grouped by shopper without sending their Google profile.
+    user_ref = hashlib.sha256(f"souqsmart:langfuse:{user['sub']}".encode()).hexdigest()
+    attributes_manager, _ = enter(propagate_attributes(user_id=user_ref, session_id=session_id))
     trace = ChatTrace(span, client)
     try:
         yield trace
-    except Exception as error:
-        trace.update(level="ERROR", status_message=str(error))
+    except Exception:
+        trace.update(level="ERROR", status_message="Chat request failed")
         raise
     finally:
         if attributes_manager:
