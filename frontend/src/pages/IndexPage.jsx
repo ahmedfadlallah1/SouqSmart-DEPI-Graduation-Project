@@ -3,6 +3,7 @@ import { fetchProducts } from "../api.js";
 import ProductCard from "../components/ProductCard.jsx";
 import { addToBasket, Basket, useBasket } from "../components/Basket.jsx";
 import Icon from "../components/Icon.jsx";
+import Souqi from "../components/Souqi.jsx";
 import { usePrefs, useStored } from "../preferences.jsx";
 
 import "../styles/home.css";
@@ -123,6 +124,7 @@ export default function IndexPage() {
         </button>)}
       </div>
     </section>
+    <Souqi />
     <section className="home-results" ref={results} tabIndex={-1} aria-labelledby="catalog-title">
       <div className="home-results-heading">
         <h2 id="catalog-title">{t("Products","المنتجات")}</h2>
