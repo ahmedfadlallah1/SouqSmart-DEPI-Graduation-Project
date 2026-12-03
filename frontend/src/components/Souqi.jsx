@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
 import "../styles/souqi.css";
 
-const welcomeKey = "souqsmart:souqi-welcomed:v1";
+const welcomeKey = "souqsmart:souqi-welcomed:v2";
 let welcomedWithoutStorage = false;
 function isFirstVisit() {
   try { return !window.sessionStorage.getItem(welcomeKey); }
@@ -52,6 +52,8 @@ export default function Souqi() {
   const { t } = usePrefs();
   const [firstVisit] = useState(isFirstVisit);
   const [open, setOpen] = useState(firstVisit);
+  const [peeking, setPeeking] = useState(() => firstVisit && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const greetFromAbove = useRef(peeking);
   const [manual, setManual] = useState(false);
   const trigger = useRef(null);
   const arm = useRef(null);
@@ -79,10 +81,11 @@ export default function Souqi() {
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     motion.current = preference;
-    let timer, frame, generation = 0;
+    let timer, introDelay, frame, generation = 0;
     function refresh() {
       const request = ++generation;
       window.clearInterval(timer);
+      window.clearTimeout(introDelay);
       window.cancelAnimationFrame(frame);
       animation.current?.cancel();
       if (document.hidden || preference.matches) return;
@@ -92,9 +95,15 @@ export default function Souqi() {
             timer = window.setInterval(wave, 8000);
           }
         }
-        const intro = wave();
-        // Anchor the interval to the first painted wave, not to initial page rendering.
-        if (intro) intro.ready.then(schedule, schedule);
+        function greet() {
+          const intro = wave();
+          // Anchor repeats to the first painted wave.
+          if (intro) intro.ready.then(schedule, schedule);
+        }
+        if (greetFromAbove.current) {
+          greetFromAbove.current = false;
+          introDelay = window.setTimeout(greet, 880);
+        } else greet();
       });
     }
     refresh();
@@ -102,6 +111,7 @@ export default function Souqi() {
     preference.addEventListener("change", refresh);
     return () => {
       generation++;
+      window.clearTimeout(introDelay);
       window.clearInterval(timer);
       window.cancelAnimationFrame(frame);
       animation.current?.cancel();
@@ -150,6 +160,25 @@ export default function Souqi() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!peeking) return;
+    const startScroll = window.scrollY;
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onScroll = () => {
+      if (Math.abs(window.scrollY - startScroll) >= 12) {
+        setPeeking(false);
+        if (!manual) setOpen(false);
+      }
+    };
+    const onPreference = () => { if (preference.matches) setPeeking(false); };
+    preference.addEventListener("change", onPreference);
+    window.addEventListener("scroll", onScroll, { passive:true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      preference.removeEventListener("change", onPreference);
+    };
+  }, [peeking, manual]);
+
   // The automatic welcome yields to shopping on narrow screens. A manually
   // opened bubble stays open until the shopper dismisses it.
   useEffect(() => {
@@ -165,6 +194,7 @@ export default function Souqi() {
   }, [open, manual]);
 
   function dismiss() {
+    setPeeking(false);
     setOpen(false);
     trigger.current?.focus({ preventScroll:true });
   }
@@ -173,7 +203,12 @@ export default function Souqi() {
     setManual(true);
     setOpen(true);
   }
-  return <div className="souqi-viewport"><aside ref={widget} className="souqi" aria-label={t("Souqi, shopping assistant","سوقي، مساعد التسوق")}
+  return <div className="souqi-viewport"><aside ref={widget} className="souqi" data-peek={peeking ? "" : undefined}
+    onAnimationEnd={event => {
+      if (event.target !== event.currentTarget || event.animationName !== "souqi-peek") return;
+      setPeeking(false);
+      if (!manual) setOpen(false);
+    }} aria-label={t("Souqi, shopping assistant","سوقي، مساعد التسوق")}
     onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); dismiss(); } }}>
     <button type="button" ref={trigger} className="souqi-trigger" aria-expanded={open}
       aria-controls={bubble} aria-label={t("Souqi","سوقي")} onClick={showWelcome}
