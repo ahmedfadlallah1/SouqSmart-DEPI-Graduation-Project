@@ -68,3 +68,14 @@ def test_cors_accepts_the_loopback_address_used_by_the_local_frontend():
     )
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:5173"
+
+
+def test_shopper_session_never_grants_admin_access():
+    shopper_only = TestClient(app, headers={
+        "Authorization": f"Bearer {create_session_token(USER)}",
+    })
+    assert shopper_only.get("/api/v1/auth/me").status_code == 200
+    for path in ("/analytics", "/monitoring", "/monitoring/langfuse/check"):
+        response = shopper_only.get("/api/v1" + path)
+        assert response.status_code == 401
+        assert set(response.json()) == {"detail"}

@@ -7,7 +7,7 @@ export default function AppHeader({ active, user, admin, onLogout }) {
   const nav = [
     ["products", t("Products", "المنتجات"), "#/"],
     ["chat", t("Chat", "الشات"), "#/chat"],
-    ...(admin ? [["dashboard", t("Dashboard", "لوحة التحكم"), "#/admin"]] : []),
+    ["dashboard", admin ? t("Dashboard", "لوحة المتابعة") : t("Admin sign-in", "دخول الإدارة"), "#/admin"],
   ];
   const themeLabel = theme === "dark" ? t("Switch to light mode", "التبديل للوضع الفاتح") : t("Switch to dark mode", "التبديل للوضع الداكن");
   return <header className="topbar"><div className="site-header">
@@ -15,7 +15,9 @@ export default function AppHeader({ active, user, admin, onLogout }) {
       <strong dir="ltr">SouqSmart</strong>
     </a>
     <nav className="site-nav" aria-label={t("Main navigation","التنقّل الرئيسي")}>
-      {nav.map(([id, label, href]) => <a key={id} href={href} aria-current={active === id ? "page" : undefined}>{label}</a>)}
+      {nav.map(([id, label, href]) => <a key={id} href={href} aria-current={active === id ? "page" : undefined}>
+        {id === "dashboard" && <Icon name="chart" size={16} />} {label}
+      </a>)}
     </nav>
     <div className="header-tools">
       <label className="language-control">
