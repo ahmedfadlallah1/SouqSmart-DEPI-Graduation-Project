@@ -20,13 +20,19 @@ def get_session(session_id):
     }
 
 
+def visible_answer(result):
+    if result.get("presentation") == "text":
+        return {**result, "products": [], "comparison": None}
+    return result
+
+
 def save_turn(session_id, user_message, result):
     session = get_session(session_id)
     session["history"] = (session["history"] + [
         {"role": "user", "content": user_message},
         {"role": "assistant", "content": result["reply"]},
     ])[-MAX_CONTEXT_MESSAGES:]
-    session["turns"].append({"message": user_message, "answer": result})
+    session["turns"].append({"message": user_message, "answer": visible_answer(result)})
     session["preferences"] = result["preferences"]
     if result["products"] and result["intent"] in ("compare", "recommend"):
         session["product_ids"] = [p["id"] for p in result["products"]]

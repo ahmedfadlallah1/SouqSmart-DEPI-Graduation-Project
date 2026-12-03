@@ -1,7 +1,7 @@
 from contextlib import closing
 
 from app.agent.agent import answer_message, run_agent
-from app.agent.memory import get_session
+from app.agent.memory import get_session, visible_answer
 from app.database.connection import get_connection
 from app.tools.compare import compare_products, recommend_products
 from app.tools.search import search_products
@@ -10,22 +10,61 @@ from app.tools.search import search_products
 TRIO = ["Infinix Note 40", "Xiaomi Redmi Note 14", "Xiaomi Redmi 14C"]
 
 
-def test_comparison_and_arabic_cheapest_survive_storage(fake_llm):
-    fake_llm.understanding = {"intent": "compare", "product_names": TRIO}
-    first = run_agent("returning", "قارن أسعار " + " و ".join(TRIO))
-    assert set(first["comparison"]["product_names"]) == set(TRIO)
-    # A fresh read from a separate SQLite connection sees the saved display data.
-    assert get_session("returning")["turns"][0]["answer"] == first
-    calls = len(fake_llm.calls)
-    second = run_agent("returning", "مين أرخص واحد من التلاتة دول؟")
-    assert len(fake_llm.calls) == calls
-    assert "Xiaomi Redmi 14C" in second["reply"].splitlines()[0]
-    assert "6,000 جنيه" in second["reply"].splitlines()[0]
-    assert set(second["comparison"]["product_names"]) == set(TRIO)
+
+def test_focused_comparison_follows_current_turn_and_remembers_only_product_set(fake_llm):
+    questions = [
+        ("قارن أسعار Infinix Note 40 وXiaomi Redmi Note 14 وXiaomi Redmi 14C",
+         "\n".join(f"{name} — {price} جنيه" for name, price in zip(TRIO, ("٩٬٥٠٠", "١١٬٥٠٠", "٦٬٠٠٠")))),
+        ("مين أرخص واحد من التلاتة دول وسعره كام؟",
+         "أرخص واحد هو Xiaomi Redmi 14C، وسعره ٦٬٠٠٠ جنيه حسب الكتالوج."),
+        ("طيب مين فيهم عنده أكبر سعة بطارية؟",
+         "Xiaomi Redmi Note 14 عنده أكبر بطارية بين التلاتة، بسعة ٥٬٥٠٠ mAh."),
+        ("ومين فيهم بطاريته أصغر؟",
+         "Infinix Note 40 عنده أصغر بطارية بين التلاتة، بسعة ٥٬٠٠٠ mAh."),
+        ("مين أغلى واحد فيهم؟",
+         "أغلى واحد هو Xiaomi Redmi Note 14، وسعره ١١٬٥٠٠ جنيه حسب الكتالوج."),
+        ("مين عنده أعلى رام؟",
+         "Infinix Note 40 وXiaomi Redmi Note 14 متعادلين في أعلى رام: ٨ جيجا رام لكل واحد."),
+        ("أنهي واحد أوفر؟",
+         "أرخص واحد هو Xiaomi Redmi 14C، وسعره ٦٬٠٠٠ جنيه حسب الكتالوج."),
+        ("بطارية أنهي واحد أقل؟",
+         "Infinix Note 40 عنده أصغر بطارية بين التلاتة، بسعة ٥٬٠٠٠ mAh."),
+    ]
+    for question, expected in questions:
+        result = run_agent("returning", question)
+        assert result["reply"] == expected
+        answer = get_session("returning")["turns"][-1]["answer"]
+        assert answer == visible_answer(result)
+        assert answer["presentation"] == "text"
+        assert answer["products"] == [] and answer["comparison"] is None
+    assert not fake_llm.calls
     assert not get_session("other-user")["turns"]
-    short_follow_up = run_agent("returning", "مين الأرخص؟")
-    assert short_follow_up["products"][0]["name"] == "Xiaomi Redmi 14C"
-    assert len(fake_llm.calls) == calls
+
+
+def test_focused_comparison_from_cache_retains_product_order_and_context(fake_llm):
+    query = "Compare prices for " + ", ".join(TRIO)
+    answer_message("alice", query)
+    initial, cached = answer_message("bob", query)
+    assert cached
+    assert [p["name"] for p in initial["products"]] == TRIO
+    assert get_session("bob")["turns"][0]["answer"]["products"] == []
+    result = run_agent("bob", "Which has the smallest battery?")
+    assert result["reply"] == "Infinix Note 40 has the lowest listed battery spec: 5,000 mAh."
+    assert not fake_llm.calls
+
+
+def test_another_category_uses_catalog_and_keeps_all_ties(fake_llm):
+    options = [p for p in search_products("headphones") if p["battery_hours"] is not None]
+    products = options[:3]
+    names = [p["name"] for p in products]
+    initial = run_agent("other-category", "Compare prices: " + ", ".join(names))
+    assert [p["name"] for p in initial["products"]] == names
+    lo = min(p["battery_hours"] for p in products)
+    answer = run_agent("other-category", "Which one has the shortest battery life?")
+    assert f"{lo:g} hours" in answer["reply"]
+    assert all((p["name"] in answer["reply"]) == (p["battery_hours"] == lo) for p in products)
+    assert answer["presentation"] == "text"
+    assert not fake_llm.calls
 
 
 def test_mandatory_feature_and_inclusive_range():

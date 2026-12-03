@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.agent import answer_message
 from app.agent.llm import LLMNotConfiguredError
-from app.agent.memory import get_session
+from app.agent.memory import get_session, visible_answer
 from app.auth import current_user
 from app.monitoring import log_request
 from app.observability import chat_trace
@@ -68,7 +68,7 @@ def chat(request: ChatRequest, user=Depends(current_user)):
         category = (next(iter(shown_categories)) if len(shown_categories) == 1
                     else result["preferences"]["category"])
         compared_names = ([product["name"] for product in result["products"]]
-                          if result["comparison"] and result["intent"] == "compare" else [])
+                          if len(result["products"]) >= 2 and result["intent"] == "compare" else [])
         log_request(message, category, result["preferences"]["max_price"],
                     response_time_ms, came_from_cache, compared_names, user=user,
                     operation=result["intent"])
@@ -84,4 +84,4 @@ def chat(request: ChatRequest, user=Depends(current_user)):
                 },
             )
 
-        return {**result, "cached": came_from_cache, "response_time_ms": response_time_ms}
+        return {**visible_answer(result), "cached": came_from_cache, "response_time_ms": response_time_ms}

@@ -58,6 +58,29 @@ def test_named_comparison_reports_the_actual_category(client, fake_llm):
     assert analytics["recent_requests"][0]["category"] == "phones"
 
 
+
+def test_focused_comparison_keeps_context_without_sending_cards_to_client(client, fake_llm):
+    session = "focused"
+    first = send_chat(client, session, "Compare prices of Anker Soundcore Space One, Sony WH-CH520 and Anker Soundcore Q30")
+    next_turn = send_chat(client, session, "Which one has the shortest battery life?")
+    for response in (first, next_turn):
+        assert response.status_code == 200
+        body = response.json()
+        assert body["presentation"] == "text" and not body["products"] and body["comparison"] is None
+    assert first.json()["reply"].splitlines() == [
+        "Anker Soundcore Space One — EGP 4,500",
+        "Sony WH-CH520 — EGP 2,800",
+        "Anker Soundcore Q30 — EGP 3,200",
+    ]
+    assert next_turn.json()["reply"] == (
+        "Tied for lowest battery: Anker Soundcore Space One, Anker Soundcore Q30 (40 hours)."
+    )
+    turns = client.get(f"/api/v1/chat/{session}").json()["turns"]
+    assert [turn["answer"]["reply"] for turn in turns] == [first.json()["reply"], next_turn.json()["reply"]]
+    assert all(turn["answer"]["products"] == [] and turn["answer"]["comparison"] is None for turn in turns)
+    assert not fake_llm.calls
+
+
 # ---------- Health and products ----------
 
 def test_health(client):

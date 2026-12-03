@@ -19,3 +19,9 @@
 | 15 | Cache serves outdated prices | Fingerprint the catalog in cache keys; a changed price is tested to cause a miss. |
 | 16 | Analytics counts every turn as a search | Track search, explicit comparison, follow-up and errors separately. |
 | 17 | Performance evidence wasn't repeatable | Add a multi-query benchmark with request count, hits and latency, and automate the API regression scenarios. Use the full live benchmark again when Google and Groq are configured. |
+
+## Focused comparisons in chat
+
+- A price comparison lists the requested models and their catalog prices in the order typed. It does not choose a winner or show the general comparison table.
+- Asking for the cheapest, most expensive, highest or lowest spec uses the selection from the conversation, but takes the metric and direction from the new question. Each focused reply shows only the requested data. Tied products are all named.
+- Start with a comparison of the catalog names, then ask for the biggest battery followed by the smallest, or the highest RAM. Verify that only the new answer appears, even after reloading the conversation. Prices are catalog snapshots, not live offers.

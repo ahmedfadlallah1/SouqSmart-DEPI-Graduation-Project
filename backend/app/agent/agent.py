@@ -23,6 +23,8 @@ class AgentState(TypedDict, total=False):
     product_names: list
     product_ids: list
     metric: str | None
+    operation: str
+    presentation: str
     products: list
     comparison: dict | None
     search_message: str
@@ -81,6 +83,7 @@ def run_agent(session_id, message):
         "intent": final_state["intent"],
         "products": final_state.get("products", []),
         "comparison": final_state.get("comparison"),
+        "presentation": final_state.get("presentation", "rich"),
         "preferences": final_state["preferences"],
         "catalog_last_updated": final_state.get("catalog_last_updated"),
     }

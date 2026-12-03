@@ -101,11 +101,11 @@ export default function ChatWindow({ userId }) {
         <div className="bubble user"><p dir="auto">{message}</p></div>
         <div className="bubble assistant">
           <p dir="auto" className="chat-text">{inlineBold(answer.reply)}</p>
-          {answer.products?.length > 0 && <div className="cards">
+          {answer.presentation !== "text" && answer.products?.length > 0 && <div className="cards">
             {answer.products.map(product => <ProductCard key={product.id} product={product}
               onAdd={() => addToBasket(product)} />)}
           </div>}
-          {answer.comparison && <ComparisonTable comparison={answer.comparison} />}
+          {answer.presentation !== "text" && answer.comparison && <ComparisonTable comparison={answer.comparison} />}
         </div>
       </div>)}
       {(loading || loadingHistory) && <p role="status">جاري التحميل...</p>}
