@@ -47,6 +47,7 @@ export default function AccountMenu({ user, admin, onLogout }) {
         <a href="#/profile" onClick={() => setOpen(false)}><Icon name="person" size={18} />{t("Profile", "الملف الشخصي")}</a>
         <button type="button" onClick={() => {setOpen(false); onLogout();}}>{t("Sign out", "تسجيل الخروج")}</button>
       </> : <a href="#/chat" onClick={() => setOpen(false)}>{t("Sign in with Google", "الدخول بجوجل")}</a>}
+      <a href="#/orders" className="account-orders-mobile" onClick={() => setOpen(false)}><Icon name="orders" size={18} />{t("Orders", "طلباتي")}</a>
       {!admin && <a href="#/admin" onClick={() => setOpen(false)}>{t("Admin sign-in", "دخول الإدارة")}</a>}
     </div>}
   </div>;

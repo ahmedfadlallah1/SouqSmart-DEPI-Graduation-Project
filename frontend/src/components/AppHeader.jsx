@@ -1,9 +1,17 @@
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
 import AccountMenu from "./AccountMenu.jsx";
+import { useShop } from "../shop.jsx";
 
 export default function AppHeader({ active, user, admin, onLogout }) {
   const { t, language, theme, setLanguage, setTheme } = usePrefs();
+  const {cart} = useShop();
+  const { nf } = usePrefs();
+  const shortcuts = [
+    ["wishlist", t("Wishlist","المفضلة"), "heart"],
+    ["cart", t("Cart","السلة"), "cart"],
+    ["orders", t("Orders","طلباتي"), "orders"],
+  ];
   const nav = [
     ["products", t("Products", "المنتجات"), "#/"],
     ["chat", t("Chat", "الشات"), "#/chat"],
@@ -26,6 +34,17 @@ export default function AppHeader({ active, user, admin, onLogout }) {
       </label>
       <button type="button" className="icon-button" title={themeLabel} aria-label={themeLabel}
         onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Icon name={theme === "dark" ? "sun" : "moon"} size={19} /></button>
+      <nav className="shop-shortcuts" aria-label={t("Shopping shortcuts","اختصارات التسوق")}>
+        {shortcuts.map(([id, label, icon]) => {
+          const quantity = id === "cart" ? cart.total_quantity : 0;
+          return <a key={id} className={"icon-button shop-shortcut shortcut-" + id}
+            href={"#/" + id} title={label} aria-current={active === id ? "page" : undefined}
+            aria-label={quantity ? (t("Cart","السلة") + " (" + nf(quantity) + ")") : label}>
+            <Icon name={icon} size={19} />
+            {quantity > 0 && <span className="shop-cart-count" aria-hidden="true">{quantity > 99 ? "99+" : nf(quantity)}</span>}
+          </a>;
+        })}
+      </nav>
       <AccountMenu user={user} admin={admin} onLogout={onLogout} />
     </div>
   </div></header>;

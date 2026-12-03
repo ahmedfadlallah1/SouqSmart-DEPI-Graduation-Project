@@ -1,0 +1,28 @@
+/* Shopping shortcuts and shared product actions */
+.shop-shortcuts {display:flex;align-items:center;gap:6px;}
+.shop-shortcut {position:relative;text-decoration:none;min-width:0;flex:none;}
+.shop-shortcut[aria-current="page"] {background:var(--tint);color:var(--accent);border-color:var(--focus);}
+.shop-cart-count {position:absolute;inset-block-start:-5px;inset-inline-end:-5px;min-width:18px;height:18px;
+  padding:0 3px;display:grid;place-items:center;border:1px solid var(--surface);
+  border-radius:99px;background:var(--primary);color:white;font:750 10px/1 Inter,system-ui,sans-serif;}
+.account-pop .account-orders-mobile {display:none;}
+.product-card-media {position:relative;min-width:0;}
+.product-heart {position:absolute;inset-inline-end:8px;inset-block-start:8px;color:var(--accent);
+  width:42px;height:42px;min-height:42px;box-shadow:0 2px 9px #17243a22;}
+.product-heart[aria-pressed="true"] {background:var(--tint);color:var(--accent);}
+.product-purchase-actions {margin-block-start:auto;display:grid;gap:6px;}
+.product-purchase-actions .product-action {margin-block-start:0;}
+.product-purchase-message {display:block;padding-inline:4px;overflow-wrap:anywhere;}
+.product-purchase-message.is-ok {color:var(--ok);}
+.product-purchase-message.is-error {color:var(--bad);}
+@media(max-width:760px) {
+  .shop-shortcut.shortcut-orders {display:none;}
+  .account-pop .account-orders-mobile {display:flex;}
+}
+@media(max-width:480px) {
+  .shop-shortcuts {gap:4px;}
+  .shop-cart-count {inset-inline-end:-3px;}
+}
+@media(max-width:380px) {
+  .site-header:has(.shop-shortcuts) .header-tools {margin-inline-start:auto;}
+}

@@ -8,7 +8,29 @@ import LoginPage from "./pages/LoginPage.jsx";
 import UserPage from "./pages/UserPage.jsx";
 import AdminPage from "./pages/AdminPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
+import ShopPage from "./pages/ShopPage.jsx";
+import { ShopProvider } from "./shop.jsx";
 import "./styles/app.css";
+import "./styles/shop-pages.css";
+import "./styles/shop-integrations.css";
+
+function routeFor(hash) {
+  if (hash === "#/profile") return "profile";
+  if (hash === "#/admin" || hash === "#/monitoring") return "dashboard";
+  if (hash === "#/chat" || hash === "#/login" || hash.startsWith("#/login?")) return "chat";
+  if (hash === "#/wishlist") return "wishlist";
+  if (hash === "#/cart") return "cart";
+  if (hash === "#/orders" || /^#\/orders\/[A-Za-z0-9_-]{1,80}$/.test(hash)) return "orders";
+  return "products";
+}
+function afterLogin(hash) {
+  if (hash.startsWith("#/login?")) {
+    const next = new URLSearchParams(hash.slice(hash.indexOf("?") + 1)).get("next") || "";
+    if (["#/", "#/wishlist", "#/cart", "#/profile", "#/orders", "#/chat"].includes(next) ||
+        /^#\/orders\/[A-Za-z0-9_-]{1,80}$/.test(next)) return next;
+  }
+  return ["profile", "wishlist", "cart", "orders"].includes(routeFor(hash)) ? hash : "#/chat";
+}
 
 function App() {
   const { t } = usePrefs();
@@ -34,12 +56,14 @@ function App() {
   },[]);
   useEffect(() => { loadSession(); }, [loadSession]);
   const handleLogin = useCallback(signedInUser => {
-    setUser(signedInUser); window.location.hash = window.location.hash === "#/profile" ? "#/profile" : "#/chat";
+    setUser(signedInUser); window.location.hash = afterLogin(window.location.hash);
   },[]);
   const logout = useCallback(() => {
     clearSessionToken(); setUser(null); window.location.hash="#/";
   },[]);
-  const page = hash==="#/profile" ? "profile" : hash==="#/admin"||hash==="#/monitoring" ? "dashboard" : hash==="#/chat"||hash==="#/login" ? "chat" : "products";
+  const page = routeFor(hash);
+  const isShop = ["wishlist", "cart", "orders"].includes(page);
+  const orderId = page === "orders" ? hash.split("/")[2] : undefined;
   useEffect(() => {
     const adminPassword = sessionStorage.getItem("adminPassword");
     if (page === "dashboard" || !adminPassword || admin) return;
@@ -49,13 +73,15 @@ function App() {
     });
     return () => { active = false; };
   }, [page, admin]);
-  return <>
+  return <ShopProvider key={user?.sub || "guest"} user={user}>
     <AppHeader active={page} user={user} admin={admin} onLogout={logout} />
     {page==="dashboard" ? <AdminPage onAdminChange={setAdmin} /> : page==="products" ? <IndexPage /> :
       checkingSession ? <p className="loading-page" role="status">{t("Loading…","جاري التحميل…")}</p> :
       sessionProblem ? <main className="page"><p className="error" role="alert">{t("Could not load your account.","تعذّر تحميل الحساب.")}</p>
         <button type="button" className="secondary" onClick={loadSession}>{t("Try again","جرّب تاني")}</button></main> :
-      user ? (page==="profile" ? <ProfilePage key={user.sub} user={user} onSaved={setUser} /> : <UserPage user={user} />) : <LoginPage onLogin={handleLogin} />}
-  </>;
+      user ? (page==="profile" ? <ProfilePage key={user.sub} user={user} onSaved={updated => setUser(current => current?.sub === updated.sub ? updated : current)} /> :
+        isShop ? <ShopPage page={page} orderId={orderId} /> : <UserPage user={user} />) :
+        <LoginPage onLogin={handleLogin} purpose={isShop ? page : undefined} />}
+  </ShopProvider>;
 }
 createRoot(document.getElementById("root")).render(<Preferences><App /></Preferences>);

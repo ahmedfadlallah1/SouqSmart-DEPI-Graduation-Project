@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useShop } from "../shop.jsx";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
 import ProductArtwork, { ProductArtworkCredit } from "./ProductArtwork.jsx";
@@ -6,6 +8,19 @@ const highlight = { phones:["Battery","RAM","Camera"], laptops:["Processor","RAM
 
 export default function ProductCard({ product, rank, onAdd, selectedId }) {
   const { t, label, nf, price, date } = usePrefs();
+  const {savedIds, busy, loading, signedIn, toggleWishlist, addToCart, requireSignIn} = useShop();
+  const [feedback, setFeedback] = useState(null);
+  const canShop = Number.isSafeInteger(Number(product.id)) && Number(product.id) > 0;
+  const saved = savedIds.has(Number(product.id));
+  const heartLabel = saved ? t("Remove from wishlist", "شيل من المفضلة") : t("Save to wishlist", "احفظ في المفضلة");
+  async function run(action, message) {
+    if (!signedIn) {requireSignIn(); return;}
+    setFeedback(null);
+    try {
+      const result = await action();
+      if (result) setFeedback({kind:"is-ok", text:message});
+    } catch {setFeedback({kind:"is-error", text:t("Could not save the change. Try again.", "التغيير متحفظش. جرّب تاني.")});}
+  }
   const spec = [
     ["Brand",product.brand], ["Processor",product.processor],
     ["RAM",product.ram_gb,"GB"], ["Storage",product.storage_gb,"GB"],
@@ -20,7 +35,13 @@ export default function ProductCard({ product, rank, onAdd, selectedId }) {
   const replaces = selectedId != null && !selected;
   const sourced = product.price_url?.startsWith("https://") && product.verified_on;
   return <article className="card product-card">
-    <ProductArtwork product={product} />
+    <div className="product-card-media"><ProductArtwork product={product} />
+      {canShop && <button type="button" className="icon-button product-heart" aria-pressed={saved}
+        title={heartLabel} aria-label={heartLabel + ": " + product.name} disabled={signedIn && (busy || loading)}
+        onClick={() => run(() => toggleWishlist(product), saved ? t("Removed from wishlist.", "اتشال من المفضلة.") : t("Saved to wishlist.", "اتحفظ في المفضلة."))}>
+        <Icon name={saved ? "heartFilled" : "heart"} size={21} />
+      </button>}
+    </div>
     <div className="product-body">
       <div className="product-meta">
         <bdi>{product.brand}</bdi>
@@ -47,9 +68,16 @@ export default function ProductCard({ product, rank, onAdd, selectedId }) {
         {product.last_updated && <p className="small">{t("Catalog updated","تحديث الكتالوج")}: {date(product.last_updated)}</p>}
       </details>
     </div>
-    {onAdd && <button type="button" className="secondary product-action" disabled={product.price_egp == null || selected} onClick={onAdd}>
-      <Icon name={replaces ? "swap" : "plus"} size={17} />
-      {selected ? t("In your list","موجود في القائمة") : replaces ? t("Replace product","استبدل المنتج") : t("Add to list","أضف للقائمة")}
-    </button>}
+    <div className="product-purchase-actions">
+      {canShop && <button type="button" disabled={product.price_egp == null || (signedIn && (busy || loading))}
+        onClick={() => run(() => addToCart(product), t("Added to cart.", "اتضاف للسلة."))}>
+        <Icon name="cart" size={17} />{t("Add to cart","أضف للسلة")}
+      </button>}
+      {onAdd && <button type="button" className="secondary product-action" disabled={product.price_egp == null || selected} onClick={onAdd}>
+        <Icon name={replaces ? "swap" : "plus"} size={17} />
+        {selected ? t("In your plan","موجود في الخطة") : replaces ? t("Replace in plan","استبدل في الخطة") : t("Add to plan","أضف للخطة")}
+      </button>}
+      {feedback && <small role={feedback.kind === "is-error" ? "alert" : "status"} className={"product-purchase-message " + feedback.kind}>{feedback.text}</small>}
+    </div>
   </article>;
 }

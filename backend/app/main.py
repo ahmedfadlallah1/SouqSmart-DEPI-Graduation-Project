@@ -10,7 +10,7 @@ from app.config import API_PREFIX, FRONTEND_ORIGINS
 from app.database.connection import get_connection
 from app.database.models import create_tables
 from app.observability import get_client as get_langfuse
-from app.routes import analytics, auth, chat, health, products
+from app.routes import analytics, auth, chat, commerce, health, products
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 access_logger = logging.getLogger("souqsmart.access")
@@ -66,4 +66,5 @@ app.include_router(health.router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(products.router, prefix=API_PREFIX)
 app.include_router(chat.router, prefix=API_PREFIX)
+app.include_router(commerce.router, prefix=API_PREFIX)
 app.include_router(analytics.router, prefix=API_PREFIX)

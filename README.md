@@ -105,3 +105,9 @@ See the [catalog image audit and photo credits](docs/catalog-images.md) for artw
 ## Shopper profile
 
 Sign in with Google and open **Account → Profile** to edit your display name and optional shopping preferences. Your sign-in email is read-only. You can upload a JPG, PNG, or WebP up to 8 MB; the app stores a resized JPEG, or uses your Google picture/initials if you remove it. Changes are stored in SQLite against your verified Google subject and restored after sign-in. Preferences are not used to alter chat requests. Existing databases gain the profile table automatically on backend startup; no manual reset is needed. Rebuild the backend image so it installs Pillow before starting this version.
+
+## Wishlist, cart, and demo orders
+
+Sign in to save products from either chat or the catalog, add quantities to your cart, and see your demo orders. The existing Shopping plan is still a budget tool with one product per category; its saved budget and choices are not replaced by the cart. Use **Add plan to cart** to transfer its products at the catalog prices the server currently has. Demo checkout does not take payment or arrange shipping. It saves a dated snapshot of names, quantities, and unit prices and clears the cart only after a successful confirmation.
+
+The server scopes wishlist, cart, and order access to the verified shopper identity. It calculates totals from SQLite catalog records and handles duplicate checkout requests safely. Existing databases get the new tables on backend startup; no reset is needed.

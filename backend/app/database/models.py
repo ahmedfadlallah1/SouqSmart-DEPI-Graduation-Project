@@ -42,6 +42,41 @@ CREATE TABLE IF NOT EXISTS request_logs (
 """
 
 
+
+CREATE_SHOP_TABLES = (
+    """CREATE TABLE IF NOT EXISTS shop_wishlist (
+        shopper_sub TEXT NOT NULL,
+        product_id INTEGER NOT NULL,
+        PRIMARY KEY (shopper_sub, product_id)
+    )""",
+    """CREATE TABLE IF NOT EXISTS shop_cart (
+        shopper_sub TEXT NOT NULL,
+        product_id INTEGER NOT NULL,
+        quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 99),
+        product_name TEXT NOT NULL,
+        product_brand TEXT NOT NULL,
+        product_category TEXT NOT NULL,
+        PRIMARY KEY (shopper_sub, product_id)
+    )""",
+    """CREATE TABLE IF NOT EXISTS shop_cart_versions (
+        shopper_sub TEXT PRIMARY KEY NOT NULL,
+        version INTEGER NOT NULL CHECK (version > 0)
+    )""",
+    """CREATE TABLE IF NOT EXISTS shop_orders (
+        id TEXT PRIMARY KEY NOT NULL,
+        shopper_sub TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        cart_revision TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        total_egp INTEGER NOT NULL CHECK (total_egp > 0),
+        items_json TEXT NOT NULL,
+        UNIQUE (shopper_sub, idempotency_key),
+        UNIQUE (shopper_sub, cart_revision)
+    )""",
+    """CREATE INDEX IF NOT EXISTS shop_orders_shopper_date_idx
+       ON shop_orders (shopper_sub, created_at DESC)""",
+)
+
 def create_tables(connection):
     """Create the tables if they do not exist yet. Safe to call many times."""
     connection.execute(CREATE_PRODUCTS_TABLE)
@@ -65,6 +100,9 @@ def create_tables(connection):
             avatar BLOB
         )
     """)
+
+    for statement in CREATE_SHOP_TABLES:
+        connection.execute(statement)
 
     # Add identity fields to existing databases without discarding prior monitoring data.
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(request_logs)")}

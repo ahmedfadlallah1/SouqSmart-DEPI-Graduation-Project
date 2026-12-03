@@ -30,8 +30,9 @@ function loadGoogleScript() {
   return googleScriptPromise;
 }
 
-export default function LoginPage({ onLogin }) {
+export default function LoginPage({ onLogin, purpose }) {
   const { t, issue, language, theme } = usePrefs();
+  const shopPurpose = {wishlist:t("Wishlist","المفضلة"),cart:t("Cart","السلة"),orders:t("Orders","طلباتي")}[purpose];
   const buttonRef = useRef(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -81,7 +82,7 @@ export default function LoginPage({ onLogin }) {
   return <main className="page login-page">
     <div className="login-card">
       <h1>{t("Shop smarter","اشتري بذكاء")}</h1>
-      <p className="login-subtitle">{t("Sign in to chat with the shopping assistant.","سجّل الدخول علشان تتكلم مع مساعد التسوّق.")}</p>
+      <p className="login-subtitle">{shopPurpose ? t("Sign in to open " + shopPurpose + ".", "سجّل الدخول عشان تفتح " + shopPurpose + ".") : t("Sign in to chat with the shopping assistant.","سجّل الدخول عشان تتكلم مع مساعد التسوّق.")}</p>
       {CLIENT_ID_IS_SET ? <><div ref={buttonRef} className="google-button" />
         {loading && <p className="small">{t("Signing you in…","جاري تسجيل الدخول…")}</p>}</> :
         <p className="setup-note">{t("Google sign-in is not configured yet.","تسجيل الدخول بجوجل لسه مش متضبط.")}</p>}

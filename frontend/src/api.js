@@ -85,3 +85,21 @@ export function checkLangfuse(adminPassword) {
     headers: { "X-Admin-Password": adminPassword },
   });
 }
+
+function shopRequest(path, method = "GET", body) {
+  return request("/shop" + path, {
+    method,
+    signal: AbortSignal.timeout(12000),
+    ...(body === undefined ? {} : {
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    }),
+  });
+}
+export const shopGetWishlist = () => shopRequest("/wishlist");
+export const shopSetWishlist = (id, saved) => shopRequest("/wishlist/" + encodeURIComponent(id), "PUT", {saved});
+export const shopGetCart = () => shopRequest("/cart");
+export const shopAddCart = items => shopRequest("/cart/add", "POST", {items});
+export const shopSetCart = (id, quantity) => shopRequest("/cart/" + encodeURIComponent(id), "PUT", {quantity});
+export const shopConfirmOrder = (idempotency_key, cart_revision) => shopRequest("/orders", "POST", {idempotency_key, cart_revision});
+export const shopListOrders = () => shopRequest("/orders");
+export const shopGetOrder = id => shopRequest("/orders/" + encodeURIComponent(id));
