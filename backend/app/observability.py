@@ -4,6 +4,7 @@
 import hashlib
 import importlib.util
 import logging
+import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -15,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 _client = None
 _last_error = None
+_CAPTURE_CONTENT = os.getenv("LANGFUSE_CAPTURE_CONTENT", "1") != "0"
 
 
 def get_client():
@@ -107,6 +109,9 @@ class ChatTrace:
 
     def update(self, **values):
         try:
+            if not _CAPTURE_CONTENT:
+                values.pop("input", None)
+                values.pop("output", None)
             self.span.update(**values)
         except Exception as error:
             logger.debug("Could not update the Langfuse span: %s", error)
@@ -139,15 +144,17 @@ def chat_trace(user, session_id, message):
     from langfuse import propagate_attributes
 
     span_manager, span = enter(client.start_as_current_observation(
-        as_type="span", name="chat-request", input={"message": message}
+        as_type="span", name="chat-request", input={"message": message} if _CAPTURE_CONTENT else None
     ))
     if span_manager is None:
         yield None
         return
 
     # Keep traces grouped by shopper without sending their Google profile.
-    user_ref = hashlib.sha256(f"souqsmart:langfuse:{user['sub']}".encode()).hexdigest()
-    attributes_manager, _ = enter(propagate_attributes(user_id=user_ref, session_id=session_id))
+    attributes_manager = None
+    if _CAPTURE_CONTENT:
+        user_ref = hashlib.sha256(f"souqsmart:langfuse:{user['sub']}".encode()).hexdigest()
+        attributes_manager, _ = enter(propagate_attributes(user_id=user_ref, session_id=session_id))
     trace = ChatTrace(span, client)
     try:
         yield trace
@@ -169,7 +176,7 @@ def llm_generation(name, model, messages):
         return
 
     manager, generation = enter(client.start_as_current_observation(
-        as_type="generation", name=name, model=model, input=messages
+        as_type="generation", name=name, model=model, input=messages if _CAPTURE_CONTENT else None
     ))
     if manager is None:
         yield None
