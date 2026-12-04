@@ -68,6 +68,15 @@ export function fetchChatHistory(sessionId) {
   return request(`/chat/${encodeURIComponent(sessionId)}`);
 }
 
+export const fetchChatSessions = () => request("/chat/sessions");
+export const importChatSessions = items => request("/chat/sessions/import", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({items}),
+});
+export const updateChatSession = (id, changes) => request("/chat/sessions/" + encodeURIComponent(id), {
+  method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes),
+});
+export const deleteChatSession = id => request("/chat/sessions/" + encodeURIComponent(id), {method:"DELETE"});
+
 export function fetchProducts() {
   return request("/products");
 }

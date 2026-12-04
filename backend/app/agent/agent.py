@@ -69,7 +69,7 @@ def get_graph():
     return _graph
 
 
-def run_agent(session_id, message):
+def run_agent(session_id, message, *, owner=None):
     """Run the workflow for one message and remember the conversation."""
     session = get_session(session_id)
 
@@ -90,11 +90,11 @@ def run_agent(session_id, message):
         "catalog_last_updated": final_state.get("catalog_last_updated"),
         "price_sources": final_state.get("price_sources", []),
     }
-    save_turn(session_id, message, result)
+    save_turn(session_id, message, result, owner=owner)
     return result
 
 
-def answer_message(session_id, message):
+def answer_message(session_id, message, *, owner=None):
     """Answer a message, using the cache when possible. Returns (result, came_from_cache).
 
     Only the FIRST message of a conversation is cached. Later messages depend on what was
@@ -105,10 +105,10 @@ def answer_message(session_id, message):
     if cache_key:
         cached_result = get_cached(cache_key)
         if cached_result:
-            save_turn(session_id, message, cached_result)
+            save_turn(session_id, message, cached_result, owner=owner)
             return cached_result, True
 
-    result = run_agent(session_id, message)
+    result = run_agent(session_id, message, owner=owner)
     if cache_key:
         save_cached(cache_key, result)
     return result, False

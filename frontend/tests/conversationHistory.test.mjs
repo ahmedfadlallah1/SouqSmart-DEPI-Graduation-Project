@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeSessions, rememberTurn, resolveLegacyTitle } from "../src/components/conversationHistory.mjs";
+import { normalizeSessions, rememberTurn, resolveLegacyTitle, sortConversations } from "../src/components/conversationHistory.mjs";
 
 test("migrates old session IDs, selected thread and ordering without losing conversations", () => {
   const old = { active: "a", items: [{ id: "b", label: "Second question" }, { id: "a", label: "First question" }] };
@@ -21,4 +21,15 @@ test("a successful turn adds the first title and updates newest-first order with
   assert.deepEqual(rememberTurn(second, "a", "Follow-up"), [
     { id: "a", label: "First" }, { id: "b", label: "Second" },
   ]);
+});
+
+
+test("pin outranks activity and sending preserves a manually renamed, archived conversation", () => {
+  const old = [
+    {id:"new",label:"New",updated_at:"2026-12-02T10:00:00Z"},
+    {id:"old",label:"Own label",title:"Own label",pinned:true,archived:true,updated_at:"2026-12-01T08:00:00Z"},
+    {id:"middle",label:"Middle",updated_at:"2026-12-01T11:00:00Z"},
+  ];
+  assert.deepEqual(sortConversations(old).map(x=>x.id), ["old","new","middle"]);
+  assert.deepEqual(rememberTurn(old,"old","New message")[0], old[1]);
 });

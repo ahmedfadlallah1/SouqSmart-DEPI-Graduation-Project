@@ -10,11 +10,21 @@ test("all catalog identities have independent artwork records",()=>{
   for (const [name, brand, category] of catalog)
     assert.equal(entries.filter(row => row.name===name && row.brand===brand && row.category===category).length,1,name);
 });
-test("image paths are unique and local; sources and photo attribution are present",()=>{
+test("local and retailer images are unique, sourced, and correctly attributed",()=>{
   const loaded = new Set();
   for (const [id, item] of Object.entries(manifest)) {
     if (item.kind==="icon") { assert.ok(item.reason); assert.equal(item.file,undefined); continue; }
     assert.match(item.source,/^https:\/\//);
+    if (item.kind==="retailer") {
+      const url = new URL(item.imageUrl);
+      assert.equal(url.protocol,"https:");
+      assert.equal(url.username,"");
+      assert.equal(url.password,"");
+      assert.equal(item.file,undefined);
+      assert.equal(loaded.has(url.href),false);
+      loaded.add(url.href);
+      continue;
+    }
     const isStudio = item.stage === "studio";
     assert.equal(item.file,"souq-"+id+(isStudio ? "-studio.webp" : ".jpg"));
     assert.equal(loaded.has(item.file),false);

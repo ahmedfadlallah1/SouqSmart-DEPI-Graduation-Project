@@ -147,7 +147,7 @@ def test_chat_without_an_api_key_gives_a_clear_503(client, monkeypatch):
 
 
 def test_unexpected_errors_give_a_generic_500(client, monkeypatch):
-    def explode(session_id, message):
+    def explode(session_id, message, *, owner=None):
         raise RuntimeError("secret internal detail")
     monkeypatch.setattr("app.routes.chat.answer_message", explode)
 

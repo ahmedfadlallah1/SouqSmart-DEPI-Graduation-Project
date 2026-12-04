@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchChatHistory, sendChatMessage } from "../api.js";
+import { deleteChatSession, fetchChatHistory, fetchChatSessions, importChatSessions, sendChatMessage, updateChatSession } from "../api.js";
+import { ConversationDialog, ConversationRow } from "./ConversationActions.jsx";
 import ProductCard from "./ProductCard.jsx";
 import ComparisonTable from "./ComparisonTable.jsx";
 import { addToBasket, Basket, useBasket } from "./Basket.jsx";
 import { usePrefs } from "../preferences.jsx";
-import { normalizeSessions, rememberTurn, resolveLegacyTitle } from "./conversationHistory.mjs";
+import { normalizeSessions, rememberTurn, sortConversations } from "./conversationHistory.mjs";
 
 const arabicExamples = [
   "قارن أسعار Infinix Note 40 و Xiaomi Redmi Note 14 و Xiaomi Redmi 14C",
@@ -26,7 +27,9 @@ function readDrafts(key) {
 
 function loadSessions(key) {
   try {
-    return normalizeSessions(JSON.parse(localStorage.getItem(key)));
+    const stored = JSON.parse(localStorage.getItem(key));
+    const normalized = normalizeSessions(stored);
+    return { ...normalized, active:typeof stored?.active==="string" && stored.active ? stored.active : normalized.active };
   } catch {
     return normalizeSessions(null);
   }
@@ -87,6 +90,17 @@ export default function ChatWindow({ userId, focusComposer }) {
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [actionId, setActionId] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  const [actionPending, setActionPending] = useState(false);
+  const [actionError, setActionError] = useState(null);
+  const [listError, setListError] = useState(null);
+  const [listReady, setListReady] = useState(false);
+  const [listRetry, setListRetry] = useState(0);
+  const [initialLocal] = useState(() => sessions.items);
+  const selectedRef = useRef(threadId);
+  selectedRef.current = threadId;
   const [mobile, setMobile] = useState(() => matchMedia(mobileQuery).matches);
   const toggle = useRef(null);
   const sidebar = useRef(null);
@@ -100,11 +114,56 @@ export default function ChatWindow({ userId, focusComposer }) {
   const drafts = useRef(new Map(savedDrafts.entries));
   const unsaved = useRef(savedDrafts.pending ?? (sessions.active ? null : threadId));
   const sending = useRef(false);
-  const unknownIds = sessions.items.filter(item => !item.label).map(item => item.id).join("\n");
+  const mutationLock = useRef(false);
+  const syncEpoch = useRef(0);
 
   useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(sessions)); } catch { /* optional browser storage */ }
-  }, [key, sessions]);
+    if (!listReady) return;
+    try { localStorage.setItem(key, JSON.stringify({active:sessions.active,items:[]})); } catch { /* optional browser storage */ }
+  }, [key, listReady, sessions.active]);
+
+  useEffect(() => {
+    let live = true;
+    setListError(null);
+    async function load() {
+      try {
+        // Upload only previous same-account index entries; the server resolves their owned histories.
+        if (initialLocal.length) {
+          for (let i=0;i<initialLocal.length;i+=100) {
+            const items = initialLocal.slice(i,i+100).map(({id,label,updated_at}, position)=>({
+              id,label:label.slice(0,200),
+              // Pre-timestamp browsers stored their known newest-first sequence only.
+              updated_at:updated_at || new Date((initialLocal.length-i-position)*1000).toISOString(),
+            }));
+            await importChatSessions(items);
+            if (!live) return;
+          }
+        }
+        const {items} = await fetchChatSessions();
+        if (!live) return;
+        const current = selectedRef.current;
+        const fallback = items.find(item=>!item.archived)?.id ?? null;
+        const selected = items.some(item=>item.id===current) ? current : fallback;
+        setSessions({active:selected, items});
+        if (savedDrafts.pending !== current && selected !== current) {
+          if (!selected) resetThread();
+          else {
+            unsaved.current = null;
+            setThreadId(selected);
+            setTurns([]);
+            setText(drafts.current.get(selected) ?? "");
+            setError(null);
+            setLoadingHistory(true);
+          }
+        }
+        setListReady(true);
+      } catch(problem) {
+        if (live) setListError(problem.message);
+      }
+    }
+    load();
+    return () => { live = false; syncEpoch.current++; };
+  }, [initialLocal, listRetry]);
 
   useEffect(() => {
     const media = matchMedia(mobileQuery);
@@ -114,37 +173,14 @@ export default function ChatWindow({ userId, focusComposer }) {
   }, []);
 
   useEffect(() => {
-    if (!historyOpen || !unknownIds) return;
-    let live = true;
-    async function resolveTitles() {
-      const ids = unknownIds.split("\n");
-      const results = [];
-      // Only old entries missing titles require requests. Keep the request fan-out small.
-      for (let i = 0; live && i < ids.length; i += 4) {
-        const group = await Promise.allSettled(ids.slice(i, i + 4).map(async id => {
-          const { turns } = await fetchChatHistory(id);
-          return [id, turns[0]?.message];
-        }));
-        results.push(...group.filter(item => item.status === "fulfilled").map(item => item.value));
-      }
-      if (live) setSessions(old => {
-        const items = results.reduce((list, [id, message]) => resolveLegacyTitle(list, id, message), old.items);
-        return items === old.items ? old : { ...old, active: items.some(item => item.id === old.active) ? old.active : null, items };
-      });
-    }
-    resolveTitles();
-    return () => { live = false; };
-  }, [historyOpen, unknownIds]);
-
-  useEffect(() => {
-    if (unsaved.current === threadId) return;
+    if (!listReady || unsaved.current === threadId) return;
     let live = true;
     fetchChatHistory(threadId)
       .then(result => { if (live) setTurns(result.turns); })
       .catch(problem => { if (live) setError({ message: problem.message, history: true }); })
       .finally(() => { if (live) setLoadingHistory(false); });
     return () => { live = false; };
-  }, [threadId, retry]);
+  }, [threadId, retry, listReady]);
 
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
@@ -154,9 +190,11 @@ export default function ChatWindow({ userId, focusComposer }) {
     if (!historyOpen) return;
     if (mobile) sidebar.current?.querySelector(".drawer-close")?.focus();
     function handleKey(event) {
-      if (event.key === "Escape") {
+      if (document.querySelector(".history-dialog[open]")) return;
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         setHistoryOpen(false);
+        setActionId(null);
         requestAnimationFrame(() => toggle.current?.focus());
       }
       if (event.key === "Tab" && mobile) {
@@ -174,8 +212,18 @@ export default function ChatWindow({ userId, focusComposer }) {
     return () => window.removeEventListener("keydown", handleKey);
   }, [historyOpen, mobile]);
 
+  useEffect(() => {
+    if (!actionId) return;
+    const closeOutside = event => {
+      if (!event.target.closest?.(".history-row")) setActionId(null);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [actionId]);
+
   function closeHistory() {
     setHistoryOpen(false);
+    setActionId(null);
     requestAnimationFrame(() => toggle.current?.focus());
   }
 
@@ -192,7 +240,8 @@ export default function ChatWindow({ userId, focusComposer }) {
   }
 
   function selectThread(id) {
-    if (sending.current) return;
+    if (sending.current || !listReady) return;
+    setActionId(null);
     if (id !== threadId) {
       setTurns([]);
       setError(null);
@@ -205,27 +254,64 @@ export default function ChatWindow({ userId, focusComposer }) {
     if (mobile) closeHistory();
   }
 
+  function resetThread() {
+    if (unsaved.current) drafts.current.delete(unsaved.current);
+    const id = crypto.randomUUID();
+    unsaved.current = id;
+    selectedRef.current = id;
+    setThreadId(id);
+    setTurns([]);
+    setText("");
+    saveDrafts(id);
+    setError(null);
+    setLoadingHistory(false);
+  }
+
   function startNewChat() {
-    if (sending.current) return;
-    // Reuse the current blank draft when clicked again, without creating any history entry.
-    if (threadId !== unsaved.current || text) {
-      if (unsaved.current) drafts.current.delete(unsaved.current);
-      const id = crypto.randomUUID();
-      unsaved.current = id;
-      setThreadId(id);
-      setTurns([]);
-      setText("");
-      saveDrafts(id);
-      setError(null);
-      setLoadingHistory(false);
-    }
+    if (sending.current || !listReady) return;
+    if (threadId !== unsaved.current || text) resetThread();
+    setActionId(null);
     if (mobile) setHistoryOpen(false);
     requestAnimationFrame(() => writer.current?.focus());
   }
 
+  async function applyAction(kind, item, title) {
+    if (mutationLock.current || (kind === "delete" && sending.current && selectedRef.current === item.id)) return;
+    mutationLock.current = true;
+    syncEpoch.current++;
+    setActionPending(true);
+    setActionError(null);
+    try {
+      if (kind === "delete") {
+        await deleteChatSession(item.id);
+        drafts.current.delete(item.id);
+        const wasOpen = selectedRef.current === item.id;
+        setSessions(old => ({active:old.active===item.id?null:old.active,items:old.items.filter(entry=>entry.id!==item.id)}));
+        if (wasOpen) {
+          resetThread();
+          if (mobile) setHistoryOpen(false);
+          requestAnimationFrame(()=>writer.current?.focus());
+        } else saveDrafts(selectedRef.current);
+      } else {
+        const changes = kind === "rename" ? {title} : kind === "pin" ? {pinned:!item.pinned} : {archived:kind === "archive"};
+        const result = await updateChatSession(item.id, changes);
+        setSessions(old => ({ ...old, items:old.items.map(entry=>entry.id===item.id?result:entry) }));
+      }
+      setDialog(null);
+    } catch(problem) { setActionError(problem.message); }
+    finally { setActionPending(false); mutationLock.current = false; }
+  }
+
+  function chooseAction(kind, item) {
+    setActionId(null);
+    setActionError(null);
+    if (kind === "rename" || kind === "delete") setDialog({kind,item});
+    else applyAction(kind,item);
+  }
+
   async function send(value) {
     const message = value.trim();
-    if (!message || sending.current || loadingHistory || error?.history) return;
+    if (!message || !listReady || sending.current || loadingHistory || error?.history || (mutationLock.current && dialog?.kind === "delete" && dialog.item.id === threadId)) return;
     sending.current = true;
     setError(null);
     setLoading(true);
@@ -235,7 +321,12 @@ export default function ChatWindow({ userId, focusComposer }) {
       setTurns(old => [...old, { message, answer }]);
       if (unsaved.current === threadId) unsaved.current = null;
       saveDrafts(threadId);
-      setSessions(old => ({ active: threadId, items: rememberTurn(old.items, threadId, turns[0]?.message || message) }));
+      setSessions(old => ({ active: threadId, items: rememberTurn(old.items, threadId, turns[0]?.message || message)
+        .map(item=>item.id===threadId?{...item,updated_at:new Date().toISOString()}:item) }));
+      const stamp = ++syncEpoch.current;
+      fetchChatSessions().then(({items}) => {
+        if (!mutationLock.current && syncEpoch.current === stamp) setSessions(old=>({...old,items}));
+      }).catch(()=>{});
     } catch (problem) {
       changeText(message);
       setError({ message: problem.message, history: false });
@@ -247,8 +338,19 @@ export default function ChatWindow({ userId, focusComposer }) {
   }
 
   const selected = sessions.items.find(item => item.id === threadId);
+  const ordered = sortConversations(sessions.items.filter(item=>item.label));
+  const unarchived = ordered.filter(item=>!item.archived);
+  const archived = ordered.filter(item=>item.archived);
+  function rows(list) {
+    return list.map(item=><ConversationRow key={item.id} item={item} active={item.id===threadId}
+      busy={loading} locked={!listReady || actionPending} expanded={actionId===item.id}
+      onToggle={setActionId} onOpen={()=>selectThread(item.id)} onAction={chooseAction}/>);
+  }
 
   return <section className="chat-shell" aria-label={t("SouqSmart chat","شات SouqSmart")}>
+    {dialog && <ConversationDialog action={dialog} pending={actionPending} error={actionError}
+      onClose={()=>{setDialog(null);setActionError(null);}}
+      onConfirm={value=>applyAction(dialog.kind,dialog.item,value)} />}
     {historyOpen && mobile && <button type="button" className="history-backdrop" aria-label={t("Close history","إغلاق السجل")}
       tabIndex={-1} onClick={closeHistory} />}
     {historyOpen && <aside id="souqsmart-history" className="chat-sidebar" ref={sidebar}
@@ -258,29 +360,40 @@ export default function ChatWindow({ userId, focusComposer }) {
         {mobile && <button type="button" className="chat-icon drawer-close" title={t("Close history","إغلاق السجل")}
           aria-label={t("Close history","إغلاق السجل")} onClick={closeHistory}><Icon name="close" /></button>}
       </div>
-      <button type="button" className="sidebar-new" disabled={loading} onClick={startNewChat}>
+      <button type="button" className="sidebar-new" disabled={loading || !listReady} onClick={startNewChat}>
         <Icon name="pencil" />{newTitle}
       </button>
-      <ul className="history-list" aria-label={t("Saved conversations","المحادثات المحفوظة")}>
-        {sessions.items.filter(item => item.label).map(item => <li key={item.id}>
-          <button type="button" className="history-entry" title={item.label} disabled={loading}
-            aria-current={item.id === threadId ? "true" : undefined} onClick={() => selectThread(item.id)}>
-            <Icon name="chat" /><span dir="auto">{item.label}</span>
+      <div className="history-scroll">
+        {listError && <div className="history-empty" role="alert">
+          <p>{issue(listError)}</p><button type="button" className="secondary" onClick={()=>setListRetry(n=>n+1)}>{t("Try again","حاول تاني")}</button>
+        </div>}
+        {actionError&&!dialog && <p className="history-empty error" role="alert">{issue(actionError)}</p>}
+        <ul className="history-list" aria-label={t("Saved conversations","المحادثات المحفوظة")}>
+          {rows(unarchived)}
+        </ul>
+        {!unarchived.length && <p className="history-empty">
+          {!listReady&&!listError ? t("Loading history.","جاري تحميل السجل.") : t("No chats here.","مفيش محادثات هنا.")}
+        </p>}
+        <div className="history-archive">
+          <button type="button" className="history-archive-toggle" aria-expanded={archiveOpen}
+            aria-controls={archiveOpen?"souqsmart-archived":undefined} onClick={()=>{setActionId(null);setArchiveOpen(open=>!open);}}>
+            {t("Archived conversations","المحادثات المؤرشفة")}
+            <span aria-hidden="true">{archiveOpen?"▾":"›"}</span>
           </button>
-        </li>)}
-      </ul>
-      {!sessions.items.some(item => item.label) && <p className="history-empty">
-        {unknownIds ? t("Loading titles…","جاري تحميل العناوين…") : t("No chats yet.","مفيش محادثات محفوظة لسه.")}
-      </p>}
+          {archiveOpen && <ul id="souqsmart-archived" className="history-list" aria-label={t("Archived conversations","المحادثات المؤرشفة")}>
+            {archived.length?rows(archived):<li className="history-empty">{t("No archived conversations.","مفيش محادثات مؤرشفة.")}</li>}
+          </ul>}
+        </div>
+      </div>
     </aside>}
     <div className="chat" inert={mobile && historyOpen ? "" : undefined}>
       <div className="chat-header">
         <div className="chat-actions">
           <button type="button" ref={toggle} className="chat-icon history-toggle" title={historyTitle}
             aria-label={historyTitle} aria-expanded={historyOpen} aria-controls={historyOpen ? "souqsmart-history" : undefined}
-            onClick={() => setHistoryOpen(open => !open)}><Icon name="history" /></button>
+            onClick={() => {if (historyOpen) closeHistory(); else setHistoryOpen(true);}}><Icon name="history" /></button>
           {!historyOpen && <button type="button" className="chat-icon quick-new" title={newTitle}
-            aria-label={newTitle} disabled={loading} onClick={startNewChat}><Icon name="pencil" /></button>}
+            aria-label={newTitle} disabled={loading || !listReady} onClick={startNewChat}><Icon name="pencil" /></button>}
         </div>
         <div className="chat-heading">
           <h2>{t("Shopping assistant","مساعد التسوّق")}</h2>
@@ -341,7 +454,7 @@ export default function ChatWindow({ userId, focusComposer }) {
               send(text);
             }
           }} />
-        <button type="submit" disabled={loading || loadingHistory || error?.history || !text.trim()}>
+        <button type="submit" disabled={!listReady || loading || loadingHistory || error?.history || !text.trim()}>
           <Icon name="send" /><span>{t("Send","إرسال")}</span>
         </button>
       </form>

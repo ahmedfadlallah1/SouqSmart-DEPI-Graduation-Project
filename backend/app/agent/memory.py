@@ -2,6 +2,7 @@
 import json
 from contextlib import closing
 
+from app.chat_sessions import ensure_active, index_saved_turn, write_transaction
 from app.database.connection import get_connection
 
 MAX_CONTEXT_MESSAGES = 12
@@ -12,12 +13,16 @@ def new_empty_preferences():
                 required=[], needs_text=None)
 
 
-def get_session(session_id):
-    with closing(get_connection()) as db:
-        row = db.execute("SELECT state FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
+def _select_session(db, session_id):
+    row = db.execute("SELECT state FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
     return json.loads(row["state"]) if row else {
         "history": [], "preferences": new_empty_preferences(), "turns": [], "product_ids": [],
     }
+
+
+def get_session(session_id):
+    with closing(get_connection()) as db:
+        return _select_session(db, session_id)
 
 
 def visible_answer(result):
@@ -26,22 +31,26 @@ def visible_answer(result):
     return result
 
 
-def save_turn(session_id, user_message, result):
-    session = get_session(session_id)
-    session["history"] = (session["history"] + [
-        {"role": "user", "content": user_message},
-        {"role": "assistant", "content": result["reply"]},
-    ])[-MAX_CONTEXT_MESSAGES:]
-    session["turns"].append({"message": user_message, "answer": visible_answer(result)})
-    session["preferences"] = result["preferences"]
-    if result["products"] and result["intent"] in ("compare", "recommend"):
-        session["product_ids"] = [p["id"] for p in result["products"]]
-    with closing(get_connection()) as db, db:
+def save_turn(session_id, user_message, result, *, owner=None):
+    with write_transaction() as db:
+        ensure_active(db, session_id)
+        session = _select_session(db, session_id)
+        session["history"] = (session["history"] + [
+            {"role": "user", "content": user_message},
+            {"role": "assistant", "content": result["reply"]},
+        ])[-MAX_CONTEXT_MESSAGES:]
+        session["turns"].append({"message": user_message, "answer": visible_answer(result)})
+        session["preferences"] = result["preferences"]
+        if result["products"] and result["intent"] in ("compare", "recommend"):
+            session["product_ids"] = [p["id"] for p in result["products"]]
         db.execute("""INSERT INTO chat_sessions (id, state) VALUES (?, ?)
                       ON CONFLICT(id) DO UPDATE SET state=excluded.state""",
                    (session_id, json.dumps(session, ensure_ascii=False)))
+        if owner:
+            index_saved_turn(db, session_id, *owner, session["turns"][0]["message"])
 
 
 def clear_all_sessions():
     with closing(get_connection()) as db, db:
         db.execute("DELETE FROM chat_sessions")
+        db.execute("DELETE FROM chat_session_index")

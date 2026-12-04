@@ -98,6 +98,22 @@ def create_tables(connection):
         if column not in product_columns:
             connection.execute(f'ALTER TABLE products ADD COLUMN {column} TEXT')
     connection.execute('CREATE TABLE IF NOT EXISTS chat_sessions (id TEXT PRIMARY KEY, state TEXT NOT NULL)')
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS chat_session_index (
+            scoped_id TEXT PRIMARY KEY NOT NULL,
+            owner_sub TEXT NOT NULL,
+            public_id TEXT NOT NULL,
+            first_label TEXT NOT NULL,
+            title TEXT,
+            pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0,1)),
+            archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
+            updated_at TEXT NOT NULL,
+            deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0,1)),
+            UNIQUE(owner_sub, public_id)
+        )
+    """)
+    connection.execute("""CREATE INDEX IF NOT EXISTS chat_owned_sessions_order
+                       ON chat_session_index (owner_sub, deleted, pinned DESC, updated_at DESC, public_id)""")
     connection.execute(CREATE_REQUEST_LOGS_TABLE)
     connection.execute("""
         CREATE TABLE IF NOT EXISTS shopper_profiles (
