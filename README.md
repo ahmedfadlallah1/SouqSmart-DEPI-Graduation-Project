@@ -2,7 +2,7 @@
 
 SouqSmart is a graduation project for Egyptian shoppers. Compare phones, laptops and headphones in EGP, ask a shopping assistant follow-up questions, and try checkout without paying or placing a real order. The project uses React and Vite, FastAPI, SQLite and LangGraph, with Groq, Chroma, Redis and Langfuse integrations.
 
-**Project repository:** [ahmedfadlallah1/DEPI_Graduation_Project](https://github.com/ahmedfadlallah1/DEPI_Graduation_Project).
+**Project repository:** [ahmedfadlallah1/SouqSmart-DEPI-Graduation-Project](https://github.com/ahmedfadlallah1/SouqSmart-DEPI-Graduation-Project).
 The original DEPI-PROJECT was contributed by Shahd Abdalghny and collaborators. This repository retains their Git history and contributor attribution.
 
 ## What you can try
@@ -18,7 +18,7 @@ The original DEPI-PROJECT was contributed by Shahd Abdalghny and collaborators. 
 Use PowerShell, Docker Desktop in Linux container mode, and Node.js with npm. Start at the repository root:
 
 ```powershell
-git clone https://github.com/ahmedfadlallah1/DEPI_Graduation_Project.git
+git clone https://github.com/ahmedfadlallah1/SouqSmart-DEPI-Graduation-Project.git
 cd DEPI_Graduation_Project
 Copy-Item .env.example .env
 Copy-Item frontend/.env.example frontend/.env.local
@@ -65,7 +65,7 @@ For a browser smoke test, sign in and compare three named devices; ask which has
 ## Maintain and publish
 
 - Update `backend/data/catalog.csv` using the [catalog offer rules](docs/catalog-offer-states.md). Use a matching manufacturer specs page and exact retailer SKU. Record the verification date, and leave claims unverified when the evidence is missing. Refresh SQLite with `docker compose exec backend python -m app.database.seed` and rebuild the optional index with `docker compose exec backend python -m app.tools.semantic`. The chat cache fingerprints the catalog revision, so updated values don't require flushing Redis.
-- Publish source, lockfiles, setup examples and shareable documentation, **not** `.env`, `frontend/.env.local`, API keys, passwords, JWT secrets, OAuth client secrets, session tokens or local databases. Check `git remote -v` and `git diff --cached` before pushing. Push only to the remote pointing to `ahmedfadlallah1/DEPI_Graduation_Project`; a fresh clone names that remote `origin`.
+- Publish source, lockfiles, setup examples and shareable documentation, **not** `.env`, `frontend/.env.local`, API keys, passwords, JWT secrets, OAuth client secrets, session tokens or local databases. Check `git remote -v` and `git diff --cached` before pushing. Push only to the remote pointing to `ahmedfadlallah1/SouqSmart-DEPI-Graduation-Project`; a fresh clone names that remote `origin`.
 - Keep a hosted API's keys in server-side deployment secrets, not in browser variables or GitHub. `VITE_GOOGLE_CLIENT_ID` is a public OAuth identifier, not an OAuth client secret. Before a hosted demo, configure the deployed frontend as an allowed API and Google OAuth origin and provide persistent storage for the database. The included Compose config exposes the API on localhost only; it is not a production deployment.
 
 See the [architecture](docs/architecture.md), [acceptance checklist](docs/acceptance-checklist.md), and [catalog image credits](docs/catalog-images.md).
