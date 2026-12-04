@@ -5,11 +5,11 @@ import sqlite3
 from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
 from fastapi import HTTPException
 
+from app.catalog_offer import orderable_cents
 from app.database.connection import get_connection
 
 MAX_QUANTITY = 99
@@ -67,22 +67,6 @@ def set_wishlist(sub, product_id, saved):
         return _wishlist(db, sub)
 
 
-def _catalog_cents(product):
-    """Only current catalog prices take part in commerce totals."""
-    if product.get("stock_status") == "out_of_stock" or product.get("price_status") not in (None, "", "verified"):
-        return None
-    value = product.get("price_egp")
-    if type(value) not in (int, float):
-        return None
-    try:
-        amount = Decimal(str(value)) * 100
-        if not amount.is_finite() or amount <= 0 or amount != amount.to_integral_value():
-            return None
-        return int(amount)
-    except InvalidOperation:
-        return None
-
-
 def _egp(cents):
     return cents // 100 if cents % 100 == 0 else cents / 100
 
@@ -107,7 +91,7 @@ def _cart(db, sub):
         category = product.pop("cart_category")
         if product["id"] is None:
             product = {"id": product_id, "name": name, "brand": brand, "category": category, "price_egp": None}
-        cents = _catalog_cents(product)
+        cents = orderable_cents(product)
         if cents is not None:
             total_cents += cents * quantity
         items.append({
@@ -149,8 +133,8 @@ def _set_quantity(db, sub, product_id, quantity, product=None):
         )
         return bool(result.rowcount)
     product = product or _catalog_product(db, product_id)
-    if _catalog_cents(product) is None:
-        raise HTTPException(409, "Product has no current catalog price.")
+    if orderable_cents(product) is None:
+        raise HTTPException(409, "Product is not confirmed in stock with a verified price.")
     if quantity > MAX_QUANTITY:
         raise HTTPException(409, "A product is limited to 99 pieces.")
     result = db.execute(
@@ -237,7 +221,7 @@ def create_order(sub, idempotency_key, cart_revision):
         if not cart["items"]:
             raise HTTPException(409, "Your cart is empty.")
         if not cart["can_checkout"]:
-            raise HTTPException(409, "Some products have no current catalog price. Remove them to continue.")
+            raise HTTPException(409, "Some products are no longer confirmed in stock with a verified price. Remove them to continue.")
         if cart["revision"] != cart_revision:
             raise HTTPException(409, "Your cart changed. Review its items and prices before confirming.")
         snapshots = [

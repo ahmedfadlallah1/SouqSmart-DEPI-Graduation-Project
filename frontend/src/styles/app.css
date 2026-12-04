@@ -349,3 +349,6 @@ h1,h2,h3,p { margin:0; }
 .catalog-compare-panel summary { cursor: pointer; font-weight: 750; }
 .catalog-compare-panel .table-wrap { margin-block: .75rem; }
 button[aria-pressed="true"].product-action { border-color: var(--accent); }
+
+.catalog-filters .orderable-filter { display:inline-flex; flex-direction:row; align-items:center; gap:.45rem; cursor:pointer; font-size:.88rem; color:var(--text); }
+.catalog-filters .orderable-filter input { inline-size:1.12rem; block-size:1.12rem; min-height:0; margin:0; flex:none; accent-color:var(--accent); }

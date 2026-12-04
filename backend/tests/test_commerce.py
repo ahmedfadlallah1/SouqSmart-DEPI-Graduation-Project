@@ -21,9 +21,10 @@ def client(sub):
 
 
 @pytest.fixture(autouse=True)
-def shopping_database(tmp_path, monkeypatch):
+def shopping_database(tmp_path, monkeypatch, populate_sample_offers):
     monkeypatch.setattr("app.database.connection.DATABASE_PATH", Path(tmp_path) / "shop.db")
     seed_database()
+    populate_sample_offers()
 
 
 def priced_products(c):

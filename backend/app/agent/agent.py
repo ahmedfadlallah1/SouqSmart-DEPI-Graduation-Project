@@ -25,6 +25,7 @@ class AgentState(TypedDict, total=False):
     metric: str | None
     operation: str
     presentation: str
+    purchase_only: bool
     products: list
     comparison: dict | None
     search_message: str

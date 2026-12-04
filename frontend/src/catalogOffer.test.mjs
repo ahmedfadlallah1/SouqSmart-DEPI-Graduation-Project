@@ -8,6 +8,7 @@ const offer = {price_store:"Store", price_url:"https://example.test/offer",
 test("price and inventory labels are independent of one another", () => {
   assert.equal(verifiedPrice({...offer, stock_status:"unknown"}), 4824);
   assert.equal(stockStatus(offer), "unknown");
+  assert.equal(purchasePrice(offer), null);
   assert.equal(stockStatus({...offer, stock_status:"out_of_stock"}), "out_of_stock");
   assert.equal(verifiedPrice({...offer, stock_status:"out_of_stock"}), 4824);
   assert.equal(purchasePrice({...offer, stock_status:"out_of_stock"}), null);

@@ -46,6 +46,18 @@ def use_fake_embeddings(monkeypatch, tmp_path):
     monkeypatch.setattr(semantic, "CHROMA_PATH", tmp_path / "chroma")
 
 
+def set_sample_catalog_offers():
+    # Only the isolated legacy fixture gets synthetic stock and price evidence.
+    from contextlib import closing
+    with closing(get_connection()) as connection, connection:
+        connection.execute("UPDATE products SET stock_status = 'in_stock', price_status = 'verified' WHERE price_egp > 0")
+
+
+@pytest.fixture
+def populate_sample_offers():
+    return set_sample_catalog_offers
+
+
 @pytest.fixture(scope="session", autouse=True)
 def use_temporary_database(tmp_path_factory):
     temporary_file = tmp_path_factory.mktemp("database") / "test.db"
@@ -55,6 +67,7 @@ def use_temporary_database(tmp_path_factory):
         patch.setattr("app.database.connection.DATABASE_PATH", temporary_file)
         patch.setattr("app.database.seed.CATALOG_PATH", Path(__file__).parent / "fixtures" / "catalog_sample_v1.csv")
         seed_database()
+        set_sample_catalog_offers()
         yield
 
 

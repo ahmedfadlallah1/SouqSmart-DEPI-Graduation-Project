@@ -12,5 +12,5 @@ export function verifiedPrice(product) {
 }
 
 export function purchasePrice(product) {
-  return stockStatus(product) === "out_of_stock" ? null : verifiedPrice(product);
+  return stockStatus(product) === "in_stock" ? verifiedPrice(product) : null;
 }

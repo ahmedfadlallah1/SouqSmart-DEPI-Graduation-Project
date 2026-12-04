@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchProducts } from "../api.js";
 import ProductCard from "../components/ProductCard.jsx";
 import CatalogComparison from "../components/CatalogComparison.jsx";
-import { verifiedPrice } from "../catalogOffer.mjs";
+import { purchasePrice, verifiedPrice } from "../catalogOffer.mjs";
 import { addToBasket, Basket, useBasket } from "../components/Basket.jsx";
 import Icon from "../components/Icon.jsx";
 import Souqi from "../components/Souqi.jsx";
@@ -19,7 +19,7 @@ const asset = (path) => import.meta.env.BASE_URL + path;
 function heroAsset(theme, size) {
   return asset("home-media/hero-" + (theme === "light" ? "light-" : "") + size + ".webp");
 }
-const defaults = { minimum:"", maximum:"", order:"price-low" };
+const defaults = { minimum:"", maximum:"", order:"price-low", orderableOnly:false };
 function numeric(raw) {
   const value = raw.trim().replace(/[٠-٩]/g,d => String(d.charCodeAt(0)-0x660))
     .replace(/[۰-۹]/g,d => String(d.charCodeAt(0)-0x6f0)).replace(/[,٬\s]/g,"").replace(/٫/g,".");
@@ -61,11 +61,10 @@ export default function IndexPage() {
   const [filters,setFilters] = useStored("souqsmart:catalog-filters",defaults);
   // A new catalog visit starts at All products; only prices and sorting persist.
   const [category,setCategory] = useState("");
-  const { minimum,maximum,order } = {...defaults,...filters};
+  const { minimum,maximum,order,orderableOnly } = {...defaults,...filters};
   function change(key,value) {
     setFilters(old => {
-      const {minimum,maximum,order} = {...defaults,...old};
-      return {minimum,maximum,order,[key]:value};
+      return {...defaults,...old,[key]:value};
     });
   }
 
@@ -101,9 +100,11 @@ export default function IndexPage() {
   const min = numeric(minimum), max = numeric(maximum);
   const invalid = [min,max].some(n => n != null && (!Number.isFinite(n) || n < 0)) || (min != null && max != null && min > max);
   const matches = invalid ? [] : products.filter(p => (!category || p.category === category) &&
+    (!orderableOnly || purchasePrice(p) != null) &&
     (min == null || (verifiedPrice(p) != null && verifiedPrice(p) >= min)) &&
     (max == null || (verifiedPrice(p) != null && verifiedPrice(p) <= max)));
-  matches.sort((a,b) => (verifiedPrice(a) == null)-(verifiedPrice(b) == null) ||
+  matches.sort((a,b) => Number(purchasePrice(a) == null) - Number(purchasePrice(b) == null) ||
+    (verifiedPrice(a) == null)-(verifiedPrice(b) == null) ||
     (verifiedPrice(a)-verifiedPrice(b))*(order==="price-high" ? -1 : 1) || a.id-b.id);
   const selected = Object.fromEntries(basket.items.map(item => [item.category,item.id]));
 
@@ -156,8 +157,9 @@ export default function IndexPage() {
           <option value="price-low">{t("Price: low to high","السعر: الأقل أولًا")}</option>
           <option value="price-high">{t("Price: high to low","السعر: الأعلى أولًا")}</option>
         </select></label>
-        <div className="filter-result"><span role="status">{!loading && !invalid && !error ? t(nf(matches.length)+" results",nf(matches.length)+" نتيجة") : " "}</span>
-          {(category || minimum || maximum || order!=="price-low") && <button type="button" className="secondary" onClick={()=>{setCategory(""); setFilters(defaults);}}>{t("Clear","مسح الفلاتر")}</button>}</div>
+        <div className="filter-result"><label className="orderable-filter"><input type="checkbox" checked={orderableOnly}
+          onChange={e=>change("orderableOnly",e.target.checked)} />{t("Available to order only","متاح للطلب فقط")}</label><span role="status">{!loading && !invalid && !error ? t(nf(matches.length)+" results",nf(matches.length)+" نتيجة") : " "}</span>
+          {(category || minimum || maximum || orderableOnly || order!=="price-low") && <button type="button" className="secondary" onClick={()=>{setCategory(""); setFilters(defaults);}}>{t("Clear","مسح الفلاتر")}</button>}</div>
       </div>
       <Basket />
     </div>

@@ -6,7 +6,8 @@ from app.config import CHROMA_PATH, EMBEDDING_MODEL
 from app.tools.search import catalog_revision, search_products
 from app.tools.scoring import build_spec_list
 
-COLLECTION_NAME = "products_multilingual_v2"
+COLLECTION_NAME = "products_multilingual_v3"
+INDEX_VERSION = ":specs-v3"
 
 _embedding_function = None
 
@@ -58,16 +59,17 @@ def build_index():
             {
                 "category": product["category"],
                 "brand_lower": product["brand"].lower(),
+                "product_id": product["id"],
                 **({"price_egp": product["price_egp"]} if product["price_egp"] is not None else {}),
             }
             for product in products
         ],
     )
-    (CHROMA_PATH / "catalog-revision.txt").write_text(catalog_revision() + ":specs-v2", encoding="ascii")
+    (CHROMA_PATH / "catalog-revision.txt").write_text(catalog_revision() + INDEX_VERSION, encoding="ascii")
     return len(products)
 
 
-def build_filter(category, max_price, brands):
+def build_filter(category, max_price, brands, eligible_ids=None):
     """Turn our filters into Chroma's 'where' format. Returns None if there are no filters."""
     conditions = []
     if category:
@@ -77,6 +79,9 @@ def build_filter(category, max_price, brands):
     if brands:
         conditions.append({"brand_lower": {"$in": [brand.lower() for brand in brands]}})
 
+    if eligible_ids:
+        conditions.append({"product_id": {"$in": eligible_ids}})
+
     if not conditions:
         return None
     if len(conditions) == 1:
@@ -84,10 +89,12 @@ def build_filter(category, max_price, brands):
     return {"$and": conditions}
 
 
-def semantic_search(text, category=None, max_price=None, brands=None, top_n=6):
+def semantic_search(text, category=None, max_price=None, brands=None, top_n=6, eligible_ids=None):
     """Return the ids of the products closest in meaning to the text, best first."""
+    if eligible_ids == []:
+        return []
     stamp = CHROMA_PATH / "catalog-revision.txt"
-    if not stamp.exists() or stamp.read_text(encoding="ascii") != catalog_revision() + ":specs-v2":
+    if not stamp.exists() or stamp.read_text(encoding="ascii") != catalog_revision() + INDEX_VERSION:
         return []
     collection = get_collection()
     if collection.count() == 0:
@@ -96,7 +103,7 @@ def semantic_search(text, category=None, max_price=None, brands=None, top_n=6):
     results = collection.query(
         query_texts=[text],
         n_results=top_n,
-        where=build_filter(category, max_price, brands),
+        where=build_filter(category, max_price, brands, eligible_ids),
     )
     return [int(product_id) for product_id in results["ids"][0]]
 

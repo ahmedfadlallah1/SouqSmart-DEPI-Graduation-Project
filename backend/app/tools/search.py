@@ -1,6 +1,7 @@
 import hashlib
 import json
 
+from app.catalog_offer import is_orderable
 from app.config import CATEGORIES
 from app.database.connection import get_connection
 
@@ -15,7 +16,7 @@ def run_query(sql, values):
     return [dict(row) for row in rows]
 
 
-def search_products(category=None, max_price=None, min_price=None, brands=None, required=None):
+def search_products(category=None, max_price=None, min_price=None, brands=None, required=None, *, orderable_only=False):
     """Return the products that match ALL the given filters, cheapest first.
     A filter left as None is ignored."""
     conditions = []
@@ -57,7 +58,8 @@ def search_products(category=None, max_price=None, min_price=None, brands=None, 
         sql += " WHERE " + " AND ".join(conditions)
     sql += " ORDER BY price_egp IS NULL, price_egp, id"
 
-    return run_query(sql, values)
+    matches = run_query(sql, values)
+    return [product for product in matches if is_orderable(product)] if orderable_only else matches
 
 
 def find_products_by_name(text):

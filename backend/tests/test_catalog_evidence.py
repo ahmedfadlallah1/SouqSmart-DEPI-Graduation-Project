@@ -80,17 +80,17 @@ def test_additive_migration_and_seed_keep_ids_and_unsupplied_rows():
 
 def test_price_and_stock_are_independent_but_sold_out_offers_do_not_count_in_totals():
     from app.agent.price_check import catalog_price
-    from app.commerce import _catalog_cents
+    from app.catalog_offer import orderable_cents
 
     offer = dict(price_status="verified", price_egp="4824", price_store="Example Store",
                  price_url="https://example.test/q30", price_checked_on="2026-12-04")
     out = check(**offer, stock_status="out_of_stock")
     assert out["price_egp"] == 4824 and out["stock_status"] == "out_of_stock"
-    assert catalog_price(out) is None and _catalog_cents(out) is None
+    assert catalog_price(out) is None and orderable_cents(out) is None
 
     live = check(**offer, stock_status="in_stock")
-    assert catalog_price(live) == 4824 and _catalog_cents(live) == 482400
+    assert catalog_price(live) == 4824 and orderable_cents(live) == 482400
     unknown = check(price_status="unverified", price_egp="", stock_status="unknown")
-    assert catalog_price(unknown) is None and _catalog_cents(unknown) is None
+    assert catalog_price(unknown) is None and orderable_cents(unknown) is None
     with pytest.raises(ValueError, match="confirmed stock status"):
         check(price_status="unverified", price_egp="", stock_status="out_of_stock")

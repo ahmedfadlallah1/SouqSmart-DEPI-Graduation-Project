@@ -17,7 +17,9 @@ export function PurchaseNote({ product, id }) {
   return <small id={id} className="product-purchase-message">
     {stockStatus(product) === "out_of_stock"
       ? t("Can't add to cart: this store is out of stock.", "لا يمكن الإضافة للسلة: المنتج نفد لدى المتجر.")
-      : t("Can't add to cart without a verified price.", "لا يمكن الإضافة للسلة بدون سعر مؤكّد.")}
+      : verifiedPrice(product) == null
+        ? t("Can't add to cart without a verified price.", "لا يمكن الإضافة للسلة بدون سعر مؤكّد.")
+        : t("Can't add to cart until availability is confirmed.", "لا يمكن الإضافة للسلة قبل تأكيد التوفر.")}
   </small>;
 }
 

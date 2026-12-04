@@ -95,8 +95,8 @@ export function Basket() {
       {budget > 0 && !missingPrices && <p>{remaining >= 0 ? t("Budget left","المتبقي من الميزانية") : t("Over budget","الزيادة عن الميزانية")}: <bdi>{price(Math.abs(remaining))}</bdi></p>}
       {missingPrices && <p role="status">{loadingPrices
         ? t("Checking current catalog prices.","براجع أسعار الكتالوج الحالية.")
-        : t("The subtotal excludes items without a verified price. Remove those items before adding the plan to your cart.",
-            "الإجمالي الجزئي ما بيحسبش المنتجات اللي سعرها مش متحقق. شيلها قبل إضافة الخطة للسلة.")}</p>}
+        : t("The subtotal includes only items available to order at a verified price. Remove other items before adding the plan to your cart.",
+            "الإجمالي الحالي يشمل المنتجات المتاحة بسعر موثّق فقط. احذف باقي المنتجات قبل إضافة الخطة للسلة.")}</p>}
       <small>{t("The plan and cart use current catalog prices.","الخطة والسلة بيستخدموا أسعار الكتالوج الحالية.")}</small>
       {basket.items.length > 0 && <div className="price-row">
         <button type="button" disabled={busy || loading || missingPrices || feedback?.type === "pending"} onClick={transferToCart}>

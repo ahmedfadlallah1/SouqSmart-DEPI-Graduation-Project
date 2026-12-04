@@ -343,5 +343,117 @@
     "kind": "illustration",
     "file": "souq-40.jpg",
     "source": "https://www.mi.com/global/product/redmi-buds-5-pro/"
+  },
+  "catalog-hp-victus-15-fa2035nia": {
+    "name": "HP Victus 15-fa2035nia",
+    "brand": "HP",
+    "category": "laptops",
+    "kind": "retailer",
+    "imageUrl": "https://cdn.shopify.com/s/files/1/0622/7050/5109/files/0000_02.jpg?v=1796232016",
+    "source": "https://www.compumarts.com/products/hp-victus-15-fa2035nia-core-i5-13420h-rtx-3050-6gb-8gb-ram-512gb-ssd-15-6-fhd-144hz-silver"
+  },
+  "catalog-lenovo-ideapad-slim-3-15iru8": {
+    "name": "Lenovo IdeaPad Slim 3 15IRU8",
+    "brand": "Lenovo",
+    "category": "laptops",
+    "kind": "retailer",
+    "imageUrl": "https://cdn.shopify.com/s/files/1/0622/7050/5109/files/IdeaPad-Slim-3i-_15_-8__01.jpg?v=1794943179",
+    "source": "https://www.compumarts.com/products/lenovo-ideapad-slim-3-15iru8-82x700bvps-egypt"
+  },
+  "catalog-hp-laptop-15-fd0531nia": {
+    "name": "HP Laptop 15-fd0531nia",
+    "brand": "HP",
+    "category": "laptops",
+    "kind": "retailer",
+    "imageUrl": "https://cdn.shopify.com/s/files/1/0622/7050/5109/files/HP-15-FD0531NIA-Laptop_01.jpg?v=1794820722",
+    "source": "https://www.compumarts.com/products/products-hp-15-fd0531nia-laptop-i3-1315u-4gb-256gb-ssd-egypt"
+  },
+  "catalog-lenovo-ideapad-slim-3-15irh10": {
+    "name": "Lenovo IdeaPad Slim 3 15IRH10",
+    "brand": "Lenovo",
+    "category": "laptops",
+    "kind": "retailer",
+    "imageUrl": "https://cdn.shopify.com/s/files/1/0622/7050/5109/files/Lenovo_IdeaPad_Slim_3_15IRH10.webp?v=1793081295",
+    "source": "https://www.compumarts.com/products/lenovo-ideapad-slim-3-15irh10-83k100f0ed-i7-13620h-16gb-512gb-luna-grey"
+  },
+  "catalog-asus-vivobook-15-x1504ma-bql855w": {
+    "name": "ASUS Vivobook 15 X1504MA-BQL855W",
+    "brand": "ASUS",
+    "category": "laptops",
+    "kind": "retailer",
+    "imageUrl": "https://2b.com.eg/media/catalog/product/cache/a2d42926e6f33d56fa8e27ad9b5f0f3e/z/u/zu460_1.jpg",
+    "source": "https://2b.com.eg/en/asus-vivobook-15-x1504ma-bql855w-laptop-intelr-coretm-5-320-8gb-512gb-ssd-intelr-graphics-15-6-fhd-60hz-win11-cool-silver.html"
+  },
+  "catalog-xiaomi-redmi-note-15-4g": {
+    "name": "Xiaomi Redmi Note 15 4G",
+    "brand": "Xiaomi",
+    "category": "phones",
+    "kind": "retailer",
+    "imageUrl": "https://eg.jumia.is/unsafe/fit-in/150x150/filters:fill(white)/product/47/4712431/1.jpg?5007=",
+    "source": "https://www.jumia.com.eg/ar/xiaomi-redmi-note-15-4g-256gb8gb-black-134217474.html"
+  },
+  "catalog-samsung-galaxy-a07-4g": {
+    "name": "Samsung Galaxy A07 4G",
+    "brand": "Samsung",
+    "category": "phones",
+    "kind": "retailer",
+    "imageUrl": "https://eg.jumia.is/unsafe/fit-in/150x150/filters:fill(white)/product/33/1519331/1.jpg?1722=",
+    "source": "https://www.jumia.com.eg/ar/galaxy-a07-dual-sim-4g-128gb4gb-black-samsung-mpg3906916.html"
+  },
+  "catalog-samsung-galaxy-a17-4g": {
+    "name": "Samsung Galaxy A17 4G",
+    "brand": "Samsung",
+    "category": "phones",
+    "kind": "retailer",
+    "imageUrl": "https://eg.jumia.is/unsafe/fit-in/150x150/filters:fill(white)/product/99/2421531/1.jpg?8086=",
+    "source": "https://www.jumia.com.eg/galaxy-a17-dual-sim-4g-6gb-128gb-black-samsung-mpg3970941.html"
+  },
+  "catalog-samsung-galaxy-a37-5g": {
+    "name": "Samsung Galaxy A37 5G",
+    "brand": "Samsung",
+    "category": "phones",
+    "kind": "retailer",
+    "imageUrl": "https://eg.jumia.is/unsafe/fit-in/150x150/filters:fill(white)/product/09/6881531/1.jpg?9742=",
+    "source": "https://www.jumia.com.eg/ar/galaxy-a37-dual-sim-5g-8gb-256gb-awesome-gray-green-samsung-mpg3968008.html"
+  },
+  "catalog-realme-c85-4g": {
+    "name": "realme C85 4G",
+    "brand": "realme",
+    "category": "phones",
+    "kind": "retailer",
+    "imageUrl": "https://eg.jumia.is/unsafe/fit-in/150x150/filters:fill(white)/product/62/1841431/1.jpg?1795=",
+    "source": "https://www.jumia.com.eg/realme-c85-dual-sim-256gb-8gb-ram-4g-lte-swan-black-134148126.html"
+  },
+  "catalog-oppo-a6-4g": {
+    "name": "OPPO A6 4G",
+    "brand": "OPPO",
+    "category": "phones",
+    "kind": "retailer",
+    "imageUrl": "https://eg.jumia.is/unsafe/fit-in/150x150/filters:fill(white)/product/02/1343431/1.jpg?8736=",
+    "source": "https://www.jumia.com.eg/oppo-a6-dual-sim-256gb-8gb-ram-4g-lte-sapphire-blue-134343120.html"
+  },
+  "catalog-anker-soundcore-r50i": {
+    "name": "Anker Soundcore R50i",
+    "brand": "Anker",
+    "category": "headphones",
+    "kind": "retailer",
+    "imageUrl": "https://cairovolt.com/products/anker/anker-soundcore-r50i/anker-soundcore-r50i-wireless-earbuds-10mm-driver-cairovolt.webp",
+    "source": "https://cairovolt.com/en/soundcore/audio/anker-soundcore-r50i"
+  },
+  "catalog-anker-soundcore-liberty-4-nc": {
+    "name": "Anker Soundcore Liberty 4 NC",
+    "brand": "Anker",
+    "category": "headphones",
+    "kind": "retailer",
+    "imageUrl": "https://cairovolt.com/products/anker/soundcore-liberty-4-nc/soundcore-liberty-4-nc-features-angle-cairovolt.webp",
+    "source": "https://cairovolt.com/en/soundcore/audio/soundcore-liberty-4-nc"
+  },
+  "catalog-hp-omnibook-3-16-bu0305dx": {
+    "name": "HP OmniBook 3 16-bu0305dx",
+    "brand": "HP",
+    "category": "laptops",
+    "kind": "retailer",
+    "imageUrl": "https://cdn.shopify.com/s/files/1/0622/7050/5109/files/hp-product-7.jpg?v=1795638157",
+    "source": "https://www.compumarts.com/products/hp-omnibook-3-16-bu0305dx-core-ultra-5-225u-8gb-ram-512gb-ssd-16-wuxga-touch-intel-graphics-windows-11-mica-silver"
   }
 }

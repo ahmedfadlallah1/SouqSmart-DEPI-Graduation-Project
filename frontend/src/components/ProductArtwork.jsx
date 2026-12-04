@@ -19,13 +19,14 @@ export default function ProductArtwork({ product, compact = false }) {
   const { t,label } = usePrefs();
   const item = mediaForProduct(product);
   const [failed,setFailed] = useState(null);
-  const src = item?.file ? import.meta.env.BASE_URL + "product-media/" + item.file : null;
+  const src = item?.file ? import.meta.env.BASE_URL + "product-media/" + item.file :
+    item?.imageUrl?.startsWith("https://") ? item.imageUrl : null;
   const hasImage = src && failed!==src;
   const category = product.category ?? item?.category;
   return <figure className={"product-art"+(compact?" product-art-compact":"")} data-category={category}
     data-image-kind={hasImage ? item.kind : "icon"} data-stage={hasImage ? item.stage : undefined} data-model={product.name}>
     <div className="product-art-frame">
-      {hasImage ? <img src={src} loading="lazy" decoding="async" width={item.width ?? 440} height={item.height ?? 330} alt={product.name}
+      {hasImage ? <img src={src} loading="lazy" decoding="async" referrerPolicy={item.imageUrl ? "no-referrer" : undefined} width={item.width ?? 440} height={item.height ?? 330} alt={product.name}
         onError={()=>setFailed(src)} /> :
         <Icon name={categoryIcon[category] ?? "logo"} size={compact?24:50} />}
       {!compact && category && <span className="category-tag">{label(category)}</span>}
@@ -39,6 +40,9 @@ export default function ProductArtwork({ product, compact = false }) {
 export function ProductArtworkCredit({ product }) {
   const { t } = usePrefs();
   const item = mediaForProduct(product);
+  if(item?.imageUrl) return <p className="product-credit small">
+    <a href={item.source} target="_blank" rel="noreferrer">{t("Product image source","مصدر صورة المنتج")}</a>
+  </p>;
   if(!item?.file) return null;
   if(item.kind==="illustration") return <p className="product-credit small">
     <a href={item.source} target="_blank" rel="noreferrer">{t("Illustration reference","مرجع الصورة التوضيحية")}{item.referenceModel && <>: <bdi>{item.referenceModel}</bdi></>}</a>

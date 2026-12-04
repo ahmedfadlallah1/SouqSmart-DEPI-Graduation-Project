@@ -67,7 +67,8 @@ def narrow_with_semantic_search(matches, needs_text, category, max_price, brands
     If semantic search is not available, return the matches unchanged."""
     try:
         from app.tools.semantic import semantic_search
-        relevant_ids = semantic_search(needs_text, category, max_price, brands, SHORTLIST_SIZE)
+        relevant_ids = semantic_search(needs_text, category, max_price, brands, SHORTLIST_SIZE,
+                                       [product["id"] for product in matches])
     except Exception as error:  # any failure here must not stop the recommendation
         logger.warning("Semantic search failed, using exact filters only: %s", error)
         return matches
@@ -86,7 +87,7 @@ def recommend_products(category, max_price=None, brands=None, priorities=None,
         raise ValueError("A category is required (for example 'phones')")
 
     matches = search_products(category=category, max_price=max_price, min_price=min_price,
-                              brands=brands, required=required)
+                              brands=brands, required=required, orderable_only=True)
     if needs_text and matches:
         matches = narrow_with_semantic_search(matches, needs_text, category, max_price, brands)
     ranked = rank_products(matches, budget=max_price, priorities=priorities)

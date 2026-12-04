@@ -11,7 +11,7 @@ def catalog(monkeypatch):
     names = ["Example Phone A", "Example Phone B", "Example Phone C", "Example Phone D"]
     rows = [
         {"id": i, "name": name, "brand": "Example", "category": "phones",
-         "price_status": status, "price_egp": price, "last_updated": "2026-12-01"}
+         "price_status": status, "stock_status": "in_stock", "price_egp": price, "last_updated": "2026-12-01"}
         for i, (name, status, price) in enumerate(zip(
             names, ["verified", "unverified", "verified", "verified"], [1950.25, 40, 10, 1950.25]
         ), 1)

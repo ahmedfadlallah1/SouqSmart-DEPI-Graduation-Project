@@ -5,6 +5,7 @@ import re
 from app.agent import llm
 from app.agent.prompts import UNDERSTAND_PROMPT
 from app.agent.price_check import catalog_price, find_unknown_prices, focused_price_sources, with_catalog_price
+from app.catalog_offer import is_orderable
 from app.config import CATEGORIES
 from app.tools.compare import compare_products, recommend_products
 from app.tools.scoring import SPEC_RULES, rank_products
@@ -18,6 +19,7 @@ COMPARISON_WORDS = re.compile(r"\bcompar(?:e|ison)\b|قارن|مقارنة", re.
 REFERENCES = re.compile(
     r"\b(them|these|those|of the (two|three|four))\b|منهم|فيهم|من دول|التلات[هة]|الثلاث[هة]|الاتنين|المنتجات دي", re.I
 )
+PURCHASE = re.compile(r"\b(?:buy|purchase|recommend|order|should I get)\b|اشتري|اشتريه|تنصح|اطلب|للشراء", re.I)
 QUESTION = re.compile(r"\b(which|who|what|one)\b|مين|انهي|ايه|اي واحد|ايهم|كام", re.I)
 METRICS = {
     "value": re.compile(r"\b(best value|value for money)\b|افضل قيم[هة]|قيم[هة] مقابل"),
@@ -156,6 +158,12 @@ def understand_request(state):
             return {"intent": "compare", "preferences": saved, "metric": "price", "operation": "list",
                     "product_names": [spans[0][2]]}
 
+    # A purchase question about a previous set is not an informational
+    # comparison, even if it asks for the lowest listed price.
+    if state.get("product_ids") and REFERENCES.search(question) and PURCHASE.search(question):
+        return {"intent": "follow_up", "metric": metric or "value",
+                "operation": operation if metric else "max", "purchase_only": True, "preferences": saved}
+
     # A bare directional question can refer to the last selection. A new
     # search or a request with a budget should still use the normal parser.
     bare = not re.search(r"\d|\b(?:recommend|show|find|under|buy|phones?|laptops?|headphones?)\b|رشح|عايز|عاوز|موبايل|سماعه|لابتوب|ميزانيه|تحت", question)
@@ -228,14 +236,12 @@ def search_catalog(state):
     price_extreme = state.get("metric") == "price" and state.get("operation") in ("min", "max")
     if price_extreme:
         matches = search_products(p["category"], max_price=p["max_price"], min_price=p["min_price"],
-                                  brands=p["brands"], required=p["required"])
+                                  brands=p["brands"], required=p["required"], orderable_only=True)
     else:
         matches = recommend_products(p["category"], max_price=p["max_price"], min_price=p["min_price"],
             brands=p["brands"], priorities=p["priorities"], needs_text=p["needs_text"], required=p["required"])["products"]
     note = ""
-    products = [with_catalog_price(product) for product in matches]
-    if p["min_price"] is not None or p["max_price"] is not None:
-        products = [product for product in products if product["price_egp"] is not None]
+    products = [with_catalog_price(product) for product in matches if is_orderable(product)]
     if not products:
         details = []
         if p["min_price"] or p["max_price"]:
@@ -244,7 +250,7 @@ def search_catalog(state):
             details.append(localized(msg, "required noise cancelling", "عزل الضوضاء الإلزامي"))
         if p["brands"]:
             details.append(localized(msg, "selected brands", "الماركات المحددة"))
-        note = localized(msg, "No products match these filters", "مفيش منتجات مطابقة للشروط")
+        note = localized(msg, "No products confirmed in stock with a verified price match these filters", "لا توجد منتجات مؤكدة التوفر بسعر متحقق منه تطابق هذه الفلاتر")
         if details:
             note += ": " + ", ".join(details)
         note += "."
@@ -267,6 +273,12 @@ def compare_named_products(state):
     missing = []
     if state["intent"] == "follow_up":
         products = find_products_by_ids(state.get("product_ids", []))
+        if state.get("purchase_only"):
+            products = [product for product in products if is_orderable(product)]
+            if not products:
+                return {"products": [], "comparison": None, "search_message": localized(
+                    msg, "None of these products are confirmed in stock with a verified price.",
+                    "لا يوجد من هذه المنتجات ما تأكد توفره بسعر متحقق منه.")}
     else:
         found = {}
         for name in state["product_names"]:
@@ -320,11 +332,11 @@ def write_focused_answer(state):
     }
     if metric == "value":
         prefs = state["preferences"]
-        ranked = rank_products(products, budget=prefs["max_price"], priorities=prefs["priorities"])
-        eligible = [p for p in ranked if p["price_egp"] is not None]
+        eligible = rank_products([p for p in products if is_orderable(p)],
+                                 budget=prefs["max_price"], priorities=prefs["priorities"])
         if not eligible:
-            return localized(msg, "There are no listed prices to compare value.",
-                             "مفيش أسعار في الكتالوج نقدر نقارن على أساسها القيمة.")
+            return localized(msg, "None of these products are confirmed in stock with a verified price.",
+                             "لا يوجد من هذه المنتجات ما تأكد توفره بسعر متحقق منه.")
         score = eligible[0]["value_score"]
         names = localized(msg, ", ", " و").join(p["name"] for p in eligible if p["value_score"] == score)
         return localized(msg, f"Best value by our score: {names}.", f"أفضل قيمة حسب تقييمنا: {names}.")
@@ -400,7 +412,7 @@ def write_answer(state):
     if intent == "compare":
         lead = localized(msg, "Here's the catalog comparison:", "دي المقارنة من الكتالوج:")
     if metric == "value" or (intent == "recommend" and metric is None):
-        winner = next((p for p in products if p["price_egp"] is not None), None)
+        winner = next((p for p in products if is_orderable(p)), None)
         if winner:
             reasons = ", ".join(winner["reasons"])
             lead += " " + localized(msg, f"Best value by our score: **{winner['name']}**.",
