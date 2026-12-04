@@ -1,11 +1,12 @@
 # pytest runs this file automatically before the tests.
 # It prepares a safe test environment:
-#   - a temporary database built from catalog.csv (your real database is never touched)
+#   - a temporary database built from the frozen synthetic catalog fixture
 #   - a fake Redis (a plain dictionary), so tests do not need a Redis server
 #   - a fake AI, so tests do not need a Groq key and always give the same answers
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -52,6 +53,7 @@ def use_temporary_database(tmp_path_factory):
     # Point the app at the temporary file only while the tests run.
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("app.database.connection.DATABASE_PATH", temporary_file)
+        patch.setattr("app.database.seed.CATALOG_PATH", Path(__file__).parent / "fixtures" / "catalog_sample_v1.csv")
         seed_database()
         yield
 

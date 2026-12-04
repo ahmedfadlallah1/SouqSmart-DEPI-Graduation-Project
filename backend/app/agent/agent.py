@@ -29,6 +29,7 @@ class AgentState(TypedDict, total=False):
     comparison: dict | None
     search_message: str
     catalog_last_updated: str | None
+    price_sources: list
 
 
 def choose_next_step(state):
@@ -86,6 +87,7 @@ def run_agent(session_id, message):
         "presentation": final_state.get("presentation", "rich"),
         "preferences": final_state["preferences"],
         "catalog_last_updated": final_state.get("catalog_last_updated"),
+        "price_sources": final_state.get("price_sources", []),
     }
     save_turn(session_id, message, result)
     return result

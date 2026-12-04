@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useShop } from "../shop.jsx";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
+import CatalogEvidence from "./CatalogEvidence.jsx";
 import ProductArtwork, { ProductArtworkCredit } from "./ProductArtwork.jsx";
 
 const highlight = { phones:["Battery","RAM","Camera"], laptops:["Processor","RAM","Storage"], headphones:["Battery life","Noise cancelling"] };
@@ -33,7 +34,7 @@ export default function ProductCard({ product, rank, onAdd, selectedId }) {
   }
   const selected = selectedId != null && selectedId === product.id;
   const replaces = selectedId != null && !selected;
-  const sourced = product.price_url?.startsWith("https://") && product.verified_on;
+  const sourced = product.price_status === "verified" || (!product.price_status && product.price_url && product.verified_on);
   return <article className="card product-card">
     <div className="product-card-media"><ProductArtwork product={product} />
       {canShop && <button type="button" className="icon-button product-heart" aria-pressed={saved}
@@ -50,21 +51,15 @@ export default function ProductCard({ product, rank, onAdd, selectedId }) {
       </div>
       <h3><bdi>{product.name}</bdi></h3>
       <div className="price-row">
-        <strong><bdi>{product.price_egp == null ? t("Price unavailable","السعر غير متاح") : price(product.price_egp)}</bdi></strong>
-        {product.price_egp != null && !sourced && <span className="status-chip warn">{t("Demo price","سعر تجريبي")}</span>}
+        <strong><bdi>{product.price_egp == null ? (product.price_status === "out_of_stock" ? t("Unavailable","غير متاح") : t("Price not verified","السعر مش متحقق")) : price(product.price_egp)}</bdi></strong>
+        {product.price_egp != null && (sourced ? <a className="status-chip ok" href={product.price_url} target="_blank" rel="noopener noreferrer">{t("Verified price","سعر موثّق")}</a> : <span className="status-chip warn">{t("Demo price","سعر تجريبي")}</span>)}
       </div>
       <dl className="product-highlights">{(highlight[product.category] || []).map(key => spec.find(item => item[0] === key)).filter(Boolean).map(row)}</dl>
       <details className="product-details">
         <summary>{t("Details","التفاصيل")}</summary>
         <dl>{spec.map(row)}</dl>
         <ProductArtworkCredit product={product} />
-        {product.review_url?.startsWith("https://") && product.review_excerpt && <p className="review" dir="auto">{product.review_excerpt}</p>}
-        <div className="source-links">
-          {[[product.spec_url,t("Specs source","مصدر المواصفات")], [product.price_url,t("Price source","مصدر السعر")],
-            [product.review_url,t("Review source","مصدر المراجعة")]].filter(([url]) => url?.startsWith("https://"))
-            .map(([url,text]) => <a key={text} href={url} target="_blank" rel="noreferrer">{text}</a>)}
-        </div>
-        {product.verified_on && <p className="small">{t("Source checked","التحقق من المصدر")}: {date(product.verified_on)}</p>}
+        <CatalogEvidence product={product} />
         {product.last_updated && <p className="small">{t("Catalog updated","تحديث الكتالوج")}: {date(product.last_updated)}</p>}
       </details>
     </div>

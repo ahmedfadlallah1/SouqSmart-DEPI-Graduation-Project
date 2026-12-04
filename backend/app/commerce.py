@@ -5,6 +5,7 @@ import sqlite3
 from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -66,6 +67,26 @@ def set_wishlist(sub, product_id, saved):
         return _wishlist(db, sub)
 
 
+def _catalog_cents(product):
+    """Only current catalog prices take part in commerce totals."""
+    if product.get("price_status") not in (None, "", "verified"):
+        return None
+    value = product.get("price_egp")
+    if type(value) not in (int, float):
+        return None
+    try:
+        amount = Decimal(str(value)) * 100
+        if not amount.is_finite() or amount <= 0 or amount != amount.to_integral_value():
+            return None
+        return int(amount)
+    except InvalidOperation:
+        return None
+
+
+def _egp(cents):
+    return cents // 100 if cents % 100 == 0 else cents / 100
+
+
 def _cart(db, sub):
     rows = db.execute(
         """SELECT p.*, c.product_id AS cart_id, c.quantity AS cart_quantity,
@@ -76,6 +97,7 @@ def _cart(db, sub):
         (sub,),
     )
     items = []
+    total_cents = 0
     for row in rows:
         product = dict(row)
         product_id = product.pop("cart_id")
@@ -85,14 +107,14 @@ def _cart(db, sub):
         category = product.pop("cart_category")
         if product["id"] is None:
             product = {"id": product_id, "name": name, "brand": brand, "category": category, "price_egp": None}
-        price = product["price_egp"]
-        if type(price) is not int or price <= 0:
-            price = None
+        cents = _catalog_cents(product)
+        if cents is not None:
+            total_cents += cents * quantity
         items.append({
             "product": product,
             "quantity": quantity,
-            "unit_price_egp": price,
-            "line_total_egp": price * quantity if price is not None else None,
+            "unit_price_egp": _egp(cents) if cents is not None else None,
+            "line_total_egp": _egp(cents * quantity) if cents is not None else None,
         })
     version = db.execute(
         "SELECT version FROM shop_cart_versions WHERE shopper_sub = ?", (sub,)
@@ -106,7 +128,7 @@ def _cart(db, sub):
     return {
         "items": items,
         "total_quantity": sum(item["quantity"] for item in items),
-        "total_egp": sum(item["line_total_egp"] or 0 for item in items),
+        "total_egp": _egp(total_cents),
         "can_checkout": bool(items) and all(item["unit_price_egp"] is not None for item in items),
         "revision": revision,
     }
@@ -127,7 +149,7 @@ def _set_quantity(db, sub, product_id, quantity, product=None):
         )
         return bool(result.rowcount)
     product = product or _catalog_product(db, product_id)
-    if type(product["price_egp"]) is not int or product["price_egp"] <= 0:
+    if _catalog_cents(product) is None:
         raise HTTPException(409, "Product has no current catalog price.")
     if quantity > MAX_QUANTITY:
         raise HTTPException(409, "A product is limited to 99 pieces.")

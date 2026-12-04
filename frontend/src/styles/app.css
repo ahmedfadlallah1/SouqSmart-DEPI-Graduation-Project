@@ -328,3 +328,13 @@ h1,h2,h3,p { margin:0; }
   .site-header .site-brand strong {font-size:.97rem;}
   .site-header .language-control select {max-width:80px;min-height:37px;padding-inline:5px;}
 }
+
+.catalog-evidence { list-style:none; padding:0; margin:12px 0; display:grid; gap:7px; }
+.catalog-evidence li { display:grid; justify-items:start; gap:3px; border:1px solid var(--stroke); border-radius:9px; padding:8px 10px; min-width:0; overflow-wrap:anywhere; font-size:.83rem; }
+.catalog-evidence li > strong { font-size:.88rem; }
+.catalog-evidence blockquote { margin:2px 0; padding-inline-start:8px; border-inline-start:2px solid var(--stroke); color:var(--text); }
+.catalog-evidence a { text-decoration:underline; text-underline-offset:2px; }
+.price-row a.status-chip { text-decoration:underline; text-underline-offset:2px; }
+
+.chat-price-sources { list-style:none; padding:0; margin:7px 0 0; display:flex; flex-wrap:wrap; gap:5px 10px; font-size:.81rem; }
+.chat-price-sources a { text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }

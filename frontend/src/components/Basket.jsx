@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
+import { fetchProducts } from "../api.js";
 import { useShop } from "../shop.jsx";
 
 const key = "souqsmart:basket:v1";
@@ -17,10 +18,10 @@ function write(basket) {
   window.dispatchEvent(new CustomEvent(event, { detail: basket }));
 }
 export function addToBasket(product) {
-  if (!Number.isFinite(product.price_egp)) return;
+  if (!Number.isFinite(product.price_egp) || (product.price_status && product.price_status !== "verified")) return;
   const basket = read();
-  const { id, name, category, price_egp } = product;
-  write({ ...basket, items: [...basket.items.filter(x => x.category !== category), { id, name, category, price_egp }] });
+  const { id, name, category } = product;
+  write({ ...basket, items: [...basket.items.filter(x => x.category !== category), { id, name, category }] });
 }
 export function useBasket() {
   const [basket, setBasket] = useState(read);
@@ -39,12 +40,29 @@ export function Basket() {
   const { signedIn, busy, loading, addPlan, requireSignIn } = useShop();
   const inFlight = useRef(false);
   const [feedback, setFeedback] = useState(null);
-  const total = basket.items.reduce((sum,p) => sum + p.price_egp, 0);
+  const [currentCatalog, setCurrentCatalog] = useState(null);
+  const [catalogError, setCatalogError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetchProducts().then(rows => {
+      if (active) setCurrentCatalog(new Map(rows.map(row => [row.id, row])));
+    }).catch(() => { if (active) setCatalogError(true); });
+    return () => { active = false; };
+  }, []);
+  const items = basket.items.map(saved => {
+    const current = currentCatalog?.get(saved.id);
+    const currentPrice = current && Number.isFinite(current.price_egp) &&
+      (!current.price_status || current.price_status === "verified") ? current.price_egp : null;
+    return { ...saved, price_egp: currentPrice };
+  });
+  const total = items.reduce((sum,p) => sum + Math.round((p.price_egp ?? 0) * 100), 0) / 100;
+  const missingPrices = items.some(item => item.price_egp == null);
+  const loadingPrices = !currentCatalog && !catalogError;
   const budget = Number(basket.budget);
   const remaining = budget - total;
 
   async function transferToCart() {
-    if (!basket.items.length || busy || loading || inFlight.current) return;
+    if (!items.length || missingPrices || busy || loading || inFlight.current) return;
     if (!signedIn) {
       requireSignIn();
       return;
@@ -63,22 +81,25 @@ export function Basket() {
 
   return <details className="shopping-basket">
     <summary><Icon name="basket" size={18} /><strong>{t("Shopping plan","خطة المشتريات")} ({nf(basket.items.length)})</strong>
-      <bdi>{price(total)}</bdi></summary>
+      <bdi>{items.length && loadingPrices ? "…" : price(total)}</bdi></summary>
     <div className="basket-content">
       <p>{t("Plan your budget with one product per category. A new choice replaces the previous one in the plan. Nothing goes to your cart until you add it.",
         "خطّط لميزانيتك بمنتج واحد لكل فئة. الاختيار الجديد بيستبدل القديم في الخطة. المنتجات مش بتروح للسلة إلا لما تضيفها.")}</p>
       <label>{t("Total budget","الميزانية الكلية")} <input type="number" min="0" value={basket.budget}
         onChange={e => write({ ...basket, budget:e.target.value })} /></label>
       {!basket.items.length && <p>{t("Your plan is empty.","خطتك فاضية.")}</p>}
-      {basket.items.length > 0 && <ul>{basket.items.map(p => <li key={p.id}>
-        <bdi>{p.name}</bdi><bdi>{price(p.price_egp)}</bdi><button type="button" className="secondary" onClick={() =>
+      {items.length > 0 && <ul>{items.map(p => <li key={p.id}>
+        <bdi>{p.name}</bdi><bdi>{p.price_egp == null ? t("Unverified price","السعر مش متحقق") : price(p.price_egp)}</bdi><button type="button" className="secondary" onClick={() =>
           write({ ...basket, items:basket.items.filter(x => x.id !== p.id) })}>{t("Remove from plan","شيل من الخطة")}</button>
       </li>)}</ul>}
-      {budget > 0 && <p>{remaining >= 0 ? t("Budget left","المتبقي من الميزانية") : t("Over budget","الزيادة عن الميزانية")}: <bdi>{price(Math.abs(remaining))}</bdi></p>}
-      <small>{t("The plan uses saved prices. Your cart uses current catalog prices.",
-        "الخطة بتستخدم الأسعار اللي حفظتها، والسلة بتحسب بأسعار الكتالوج الحالية.")}</small>
+      {budget > 0 && !missingPrices && <p>{remaining >= 0 ? t("Budget left","المتبقي من الميزانية") : t("Over budget","الزيادة عن الميزانية")}: <bdi>{price(Math.abs(remaining))}</bdi></p>}
+      {missingPrices && <p role="status">{loadingPrices
+        ? t("Checking current catalog prices.","براجع أسعار الكتالوج الحالية.")
+        : t("The subtotal excludes items without a verified price. Remove those items before adding the plan to your cart.",
+            "الإجمالي الجزئي ما بيحسبش المنتجات اللي سعرها مش متحقق. شيلها قبل إضافة الخطة للسلة.")}</p>}
+      <small>{t("The plan and cart use current catalog prices.","الخطة والسلة بيستخدموا أسعار الكتالوج الحالية.")}</small>
       {basket.items.length > 0 && <div className="price-row">
-        <button type="button" disabled={busy || loading || feedback?.type === "pending"} onClick={transferToCart}>
+        <button type="button" disabled={busy || loading || missingPrices || feedback?.type === "pending"} onClick={transferToCart}>
           {feedback?.type === "pending" ? t("Adding to cart…","جاري الإضافة للسلة…") : t("Add plan to cart","أضف الخطة للسلة")}
         </button>
         {!signedIn && <small>{t("Sign in required to add the plan to your cart.","سجّل الدخول علشان تضيف الخطة للسلة.")}</small>}

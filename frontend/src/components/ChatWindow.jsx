@@ -70,7 +70,7 @@ function MessageText({ value, className }) {
 }
 
 export default function ChatWindow({ userId, focusComposer }) {
-  const { t, ar, issue } = usePrefs();
+  const { t, ar, issue, date } = usePrefs();
   const newTitle = t("New chat","محادثة جديدة");
   const historyTitle = t("Chat history","سجل المحادثات");
   const examples = ar ? arabicExamples : englishExamples;
@@ -301,6 +301,16 @@ export default function ChatWindow({ userId, focusComposer }) {
             <div className="bubble user"><MessageText value={message} className="chat-text" /></div>
             <div className="bubble assistant">
               <MessageText value={answer.reply} className="chat-text" />
+              {answer.price_sources?.some(source => source.url?.startsWith("https://")) && <ul className="chat-price-sources" aria-label={t("Price sources","مصادر الأسعار")}>
+                {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
+                  <li key={source.name + source.url}>
+                    <a href={source.url} target="_blank" rel="noopener noreferrer">
+                      <bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}
+                      {source.checked_on && <> · <bdi>{date(source.checked_on)}</bdi></>}
+                    </a>
+                  </li>)}
+              </ul>}
+
               {answer.presentation !== "text" && answer.products?.length > 0 && <div className="cards">
                 {answer.products.map(product => <ProductCard key={product.id} product={product}
                   selectedId={basket.items.find(item=>item.category===product.category)?.id} onAdd={() => addToBasket(product)} />)}

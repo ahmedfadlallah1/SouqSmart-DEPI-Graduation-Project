@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+from sqlite3 import Error as DatabaseError
 
 import redis
 
@@ -31,7 +32,12 @@ def make_cache_key(message):
     """'Phone under 15000' and '  phone  UNDER 15000 ' should share one cache entry."""
     normalized = " ".join(message.lower().split())
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-    return f"souqsmart:chat:v3:{catalog_revision()}:{digest}"
+    try:
+        revision = catalog_revision()
+    except DatabaseError as error:
+        logger.warning("Could not read the catalog revision; skipping the chat cache: %s", error)
+        return None
+    return f"souqsmart:chat:v4:{revision}:{digest}" if revision else None
 
 
 def get_cached(key):
@@ -41,7 +47,11 @@ def get_cached(key):
     except redis.RedisError as error:
         logger.warning("Redis is unavailable, skipping the cache: %s", error)
         return None
-    return json.loads(text) if text else None
+    try:
+        value = json.loads(text) if text else None
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def save_cached(key, value):

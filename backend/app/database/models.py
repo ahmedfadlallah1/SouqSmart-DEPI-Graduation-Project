@@ -24,6 +24,12 @@ CREATE TABLE IF NOT EXISTS products (
 )
 """
 
+PRODUCT_EVIDENCE_COLUMNS = (
+    'spec_status', 'spec_variant', 'spec_checked_on', 'spec_note',
+    'price_status', 'price_store', 'price_checked_on', 'price_note',
+    'review_status', 'review_checked_on', 'review_note',
+)
+
 # dashboards and analytics are stored in this table.
 CREATE_REQUEST_LOGS_TABLE = """
 CREATE TABLE IF NOT EXISTS request_logs (
@@ -88,6 +94,9 @@ def create_tables(connection):
             connection.execute(CREATE_PRODUCTS_TABLE)
             connection.execute(f'INSERT INTO products ({fields}) SELECT {fields} FROM products_legacy')
             connection.execute('DROP TABLE products_legacy')
+    for column in PRODUCT_EVIDENCE_COLUMNS:
+        if column not in product_columns:
+            connection.execute(f'ALTER TABLE products ADD COLUMN {column} TEXT')
     connection.execute('CREATE TABLE IF NOT EXISTS chat_sessions (id TEXT PRIMARY KEY, state TEXT NOT NULL)')
     connection.execute(CREATE_REQUEST_LOGS_TABLE)
     connection.execute("""
