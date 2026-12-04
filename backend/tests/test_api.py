@@ -26,7 +26,7 @@ def answer_using_first_product(messages):
 def client():
     # New chat/auth integration tests use an isolated signed-in test identity.
     headers = {
-        "Authorization": f"Bearer {create_session_token(TEST_USER)}",
+        "Cookie": f"souqsmart_session={create_session_token(TEST_USER)}",
         "X-Admin-Password": config.ADMIN_PASSWORD,
     }
     return TestClient(app, headers=headers)
@@ -43,7 +43,7 @@ def test_history_is_persisted_for_the_correct_account(client, fake_llm):
     history = client.get("/api/v1/chat/shared-id-test").json()["turns"]
     assert len(history) == 1 and history[0]["answer"]["products"]
     other = {**TEST_USER, "sub": "other-test-user"}
-    other_client = TestClient(app, headers={"Authorization": f"Bearer {create_session_token(other)}"})
+    other_client = TestClient(app, headers={"Cookie": f"souqsmart_session={create_session_token(other)}"})
     assert other_client.get("/api/v1/chat/shared-id-test").json() == {"turns": []}
 
 

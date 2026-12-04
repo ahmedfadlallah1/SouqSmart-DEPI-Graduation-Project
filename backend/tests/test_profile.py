@@ -12,11 +12,11 @@ PATH = "/api/v1/auth/me"
 
 
 def headers(user):
-    return {"Authorization": f"Bearer {create_session_token(user)}"}
+    return {"Cookie": f"souqsmart_session={create_session_token(user)}"}
 
 
 def test_profile_defaults_and_persistence_after_new_sign_in(monkeypatch):
-    client = TestClient(app)
+    client = TestClient(app, base_url="https://testserver")
     monkeypatch.setattr("app.routes.auth.verify_google_token", lambda _: FIRST)
     response = client.get(PATH, headers=headers(FIRST))
     assert response.json()["name"] == FIRST["name"]
@@ -35,7 +35,7 @@ def test_profile_defaults_and_persistence_after_new_sign_in(monkeypatch):
     assert client.get(PATH).status_code == 401
     signed_in = client.post("/api/v1/auth/google", json={"credential": "mocked-provider"}).json()
     assert signed_in["user"] == profile
-    assert client.get(PATH, headers={"Authorization": "Bearer " + signed_in["token"]}).json() == profile
+    assert client.get(PATH).json() == profile
 
     # Even an account with the same email is a different shopper when its subject differs.
     other = client.get(PATH, headers=headers(SECOND)).json()

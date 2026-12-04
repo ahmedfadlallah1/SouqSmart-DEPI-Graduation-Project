@@ -19,7 +19,7 @@ const asset = (path) => import.meta.env.BASE_URL + path;
 function heroAsset(theme, size) {
   return asset("home-media/hero-" + (theme === "light" ? "light-" : "") + size + ".webp");
 }
-const defaults = { minimum:"", maximum:"", order:"price-low", orderableOnly:false };
+const defaults = { query:"", minimum:"", maximum:"", order:"price-low", orderableOnly:false };
 function numeric(raw) {
   const value = raw.trim().replace(/[٠-٩]/g,d => String(d.charCodeAt(0)-0x660))
     .replace(/[۰-۹]/g,d => String(d.charCodeAt(0)-0x6f0)).replace(/[,٬\s]/g,"").replace(/٫/g,".");
@@ -61,7 +61,7 @@ export default function IndexPage() {
   const [filters,setFilters] = useStored("souqsmart:catalog-filters",defaults);
   // A new catalog visit starts at All products; only prices and sorting persist.
   const [category,setCategory] = useState("");
-  const { minimum,maximum,order,orderableOnly } = {...defaults,...filters};
+  const { query,minimum,maximum,order,orderableOnly } = {...defaults,...filters};
   function change(key,value) {
     setFilters(old => {
       return {...defaults,...old,[key]:value};
@@ -97,9 +97,10 @@ export default function IndexPage() {
     return () => { live=false; clearTimeout(timer); };
   },[retry]);
 
+  const terms = String(query || "").normalize("NFKC").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   const min = numeric(minimum), max = numeric(maximum);
   const invalid = [min,max].some(n => n != null && (!Number.isFinite(n) || n < 0)) || (min != null && max != null && min > max);
-  const matches = invalid ? [] : products.filter(p => (!category || p.category === category) &&
+  const matches = invalid ? [] : products.filter(p => terms.every(term => (p.brand + " " + p.name).normalize("NFKC").toLocaleLowerCase().includes(term)) && (!category || p.category === category) &&
     (!orderableOnly || purchasePrice(p) != null) &&
     (min == null || (verifiedPrice(p) != null && verifiedPrice(p) >= min)) &&
     (max == null || (verifiedPrice(p) != null && verifiedPrice(p) <= max)));
@@ -147,6 +148,8 @@ export default function IndexPage() {
       </div>
     <div className="catalog-controls">
       <div className="filters catalog-filters">
+        <label>{t("Search the catalog","ابحث في الكتالوج")}<input type="search" value={query} onChange={e=>change("query",e.target.value)}
+          placeholder={t("Brand or model","الماركة أو الموديل")} maxLength={100} /></label>
         <label><span className="filter-label-icon"><Icon name={({phones:"phone",laptops:"laptop",headphones:"headphones"})[category] ?? "logo"} size={16} />{t("Category","الفئة")}</span><select value={category} onChange={e=>setCategory(e.target.value)}>
           <option value="">{t("All categories","كل الفئات")}</option>
           {["phones","laptops","headphones"].map(key => <option key={key} value={key}>{label(key)}</option>)}
@@ -159,7 +162,7 @@ export default function IndexPage() {
         </select></label>
         <div className="filter-result"><label className="orderable-filter"><input type="checkbox" checked={orderableOnly}
           onChange={e=>change("orderableOnly",e.target.checked)} />{t("Available to order only","متاح للطلب فقط")}</label><span role="status">{!loading && !invalid && !error ? t(nf(matches.length)+" results",nf(matches.length)+" نتيجة") : " "}</span>
-          {(category || minimum || maximum || orderableOnly || order!=="price-low") && <button type="button" className="secondary" onClick={()=>{setCategory(""); setFilters(defaults);}}>{t("Clear","مسح الفلاتر")}</button>}</div>
+          {(query || category || minimum || maximum || orderableOnly || order!=="price-low") && <button type="button" className="secondary" onClick={()=>{setCategory(""); setFilters(defaults);}}>{t("Clear","مسح الفلاتر")}</button>}</div>
       </div>
       <Basket />
     </div>

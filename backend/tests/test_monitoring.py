@@ -10,7 +10,7 @@ USER = {"sub": "monitor-user", "email": "monitor@example.com", "name": "Monitor"
 
 def client():
     return TestClient(app, headers={
-        "Authorization": f"Bearer {create_session_token(USER)}",
+        "Cookie": f"souqsmart_session={create_session_token(USER)}",
         "X-Admin-Password": config.ADMIN_PASSWORD,
     })
 
@@ -72,7 +72,7 @@ def test_cors_accepts_the_loopback_address_used_by_the_local_frontend():
 
 def test_shopper_session_never_grants_admin_access():
     shopper_only = TestClient(app, headers={
-        "Authorization": f"Bearer {create_session_token(USER)}",
+        "Cookie": f"souqsmart_session={create_session_token(USER)}",
     })
     assert shopper_only.get("/api/v1/auth/me").status_code == 200
     for path in ("/analytics", "/monitoring", "/monitoring/langfuse/check"):

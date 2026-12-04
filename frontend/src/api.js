@@ -1,28 +1,11 @@
-// Centralize API calls and attach the signed-in shopper token where required.
+// Same-origin API calls use the server-managed HttpOnly account cookie.
 const API_URL = import.meta.env.VITE_API_URL || "";
 const BASE = `${API_URL}/api/v1`;
-const TOKEN_KEY = "souqsmartSessionToken";
-
-export function getSessionToken() {
-  return sessionStorage.getItem(TOKEN_KEY) || "";
-}
-
-export function saveSessionToken(token) {
-  sessionStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearSessionToken() {
-  sessionStorage.removeItem(TOKEN_KEY);
-}
-
 async function request(path, options = {}) {
   const headers = { ...(options.headers || {}) };
-  const token = getSessionToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-
   let response;
   try {
-    response = await fetch(`${BASE}${path}`, { ...options, headers });
+    response = await fetch(`${BASE}${path}`, { credentials: "include", ...options, headers });
   } catch {
     throw new Error("Cannot reach the server. Is the backend running?");
   }
@@ -36,16 +19,20 @@ async function request(path, options = {}) {
   return data;
 }
 
+export const fetchAuthConfig = () => request("/auth/config", { signal: AbortSignal.timeout(8000), cache: "no-store" });
+export const signOut = () => request("/auth/logout", { method: "POST", signal: AbortSignal.timeout(8000) });
+
 export function signInWithGoogle(credential) {
   return request("/auth/google", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ credential }),
+    signal: AbortSignal.timeout(12000),
   });
 }
 
 export function fetchCurrentUser() {
-  return request("/auth/me");
+  return request("/auth/me", { signal: AbortSignal.timeout(8000), cache: "no-store" });
 }
 
 export function saveProfile(profile) {

@@ -36,13 +36,17 @@ FRONTEND_ORIGINS = os.getenv("FRONTEND_ORIGINS", "http://localhost:5173,http://1
 EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 
-# Google sign-in uses a server-signed session token; keep the signing secret out of Git.
+# The session token store uses JWT_SECRET as an HMAC pepper; keep it out of Git.
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 JWT_SECRET = os.getenv("JWT_SECRET", "")
 if not JWT_SECRET:
     raise ValueError("JWT_SECRET is not configured.")
-TOKEN_ALGORITHM = "HS256"
 SESSION_TOKEN_TTL_SECONDS = int(os.getenv("SESSION_TOKEN_TTL_SECONDS", str(24 * 60 * 60)))
+
+if SESSION_TOKEN_TTL_SECONDS < 1:
+    raise ValueError("SESSION_TOKEN_TTL_SECONDS must be positive.")
+SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "1") != "0"
+GOOGLE_REDIRECT_ENABLED = os.getenv("GOOGLE_REDIRECT_ENABLED", "0") == "1"
 
 # Langfuse stays optional so local development works without tracing credentials.
 LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { clearSessionToken, fetchCurrentUser, fetchMonitoring, getSessionToken } from "./api.js";
+import { fetchCurrentUser, fetchMonitoring, signOut } from "./api.js";
 import { Preferences, usePrefs } from "./preferences.jsx";
 import AppHeader from "./components/AppHeader.jsx";
 import IndexPage from "./pages/IndexPage.jsx";
@@ -37,7 +37,8 @@ function App() {
   const [hash,setHash] = useState(window.location.hash);
   const [user,setUser] = useState(null);
   const [admin,setAdmin] = useState(false);
-  const [checkingSession,setCheckingSession] = useState(Boolean(getSessionToken()));
+  const [checkingSession,setCheckingSession] = useState(true);
+  const [logoutProblem,setLogoutProblem] = useState(false);
   const [sessionProblem,setSessionProblem] = useState(false);
   useEffect(() => {
     const onChange = () => setHash(window.location.hash);
@@ -45,24 +46,53 @@ function App() {
     return ()=>window.removeEventListener("hashchange",onChange);
   },[]);
   const loadSession = useCallback(async () => {
-    if (!getSessionToken()) return;
+    try { sessionStorage.removeItem("souqsmartSessionToken"); } catch { /* Old token is no longer used. */ }
     setCheckingSession(true);
     setSessionProblem(false);
     try { setUser(await fetchCurrentUser()); }
     catch (problem) {
-      if (problem.status === 401) clearSessionToken();
+      if (problem.status === 401) setUser(null);
       else setSessionProblem(true);
     } finally { setCheckingSession(false); }
   },[]);
-  useEffect(() => { loadSession(); }, [loadSession]);
+  useEffect(() => {
+    loadSession();
+    const onRestore = event => { if (event.persisted) loadSession(); };
+    window.addEventListener("pageshow", onRestore);
+    return () => window.removeEventListener("pageshow", onRestore);
+  }, [loadSession]);
   const handleLogin = useCallback(signedInUser => {
     setUser(signedInUser); window.location.hash = afterLogin(window.location.hash);
   },[]);
-  const logout = useCallback(() => {
-    clearSessionToken(); setUser(null); window.location.hash="#/";
+  useEffect(() => {
+    if (!checkingSession && user && hash.startsWith("#/login")) {
+      let saved = "";
+      try {
+        saved = sessionStorage.getItem("souqsmartGoogleReturn") || "";
+        sessionStorage.removeItem("souqsmartGoogleReturn");
+      } catch { /* Use the default route when browser storage is unavailable. */ }
+      window.location.replace(hash.includes("finish=1") ? afterLogin("#/login?next=" + encodeURIComponent(saved)) : afterLogin(hash));
+    }
+  }, [checkingSession, hash, user]);
+  const logout = useCallback(async () => {
+    setLogoutProblem(false);
+    try {
+      await signOut();
+      setUser(null);
+      window.location.hash = "#/";
+    } catch {
+      setLogoutProblem(true);
+    }
   },[]);
   const page = routeFor(hash);
   const isShop = ["wishlist", "cart", "orders"].includes(page);
+  let next = afterLogin(hash);
+  if (hash === "#/login?failed=1" || hash === "#/login?finish=1") {
+    try {
+      const stored = sessionStorage.getItem("souqsmartGoogleReturn");
+      if (stored) next = afterLogin("#/login?next=" + encodeURIComponent(stored));
+    } catch { /* The default stays chat. */ }
+  }
   const orderId = page === "orders" ? hash.split("/")[2] : undefined;
   useEffect(() => {
     const adminPassword = sessionStorage.getItem("adminPassword");
@@ -74,14 +104,19 @@ function App() {
     return () => { active = false; };
   }, [page, admin]);
   return <ShopProvider key={user?.sub || "guest"} user={user}>
-    <AppHeader active={page} user={user} admin={admin} onLogout={logout} />
+    <AppHeader active={page} user={user} admin={admin} onLogout={logout} checkingSession={checkingSession || sessionProblem}
+      loginHref={"#/login?next=" + encodeURIComponent(hash || "#/")} />
+    {logoutProblem && <div className="page" role="alert">{t("Could not sign out. Your session is still active.", "تعذّر تسجيل الخروج. الجلسة لسه شغّالة.")}
+      <button type="button" className="secondary" onClick={logout}>{t("Try again","حاول تاني")}</button></div>}
+    {sessionProblem && page === "products" && <div className="page" role="alert">{t("Could not load your account.", "تعذّر تحميل الحساب.")}
+      <button type="button" className="secondary" onClick={loadSession}>{t("Try again","حاول تاني")}</button></div>}
     {page==="dashboard" ? <AdminPage onAdminChange={setAdmin} /> : page==="products" ? <IndexPage /> :
       checkingSession ? <p className="loading-page" role="status">{t("Loading…","جاري التحميل…")}</p> :
       sessionProblem ? <main className="page"><p className="error" role="alert">{t("Could not load your account.","تعذّر تحميل الحساب.")}</p>
         <button type="button" className="secondary" onClick={loadSession}>{t("Try again","جرّب تاني")}</button></main> :
       user ? (page==="profile" ? <ProfilePage key={user.sub} user={user} onSaved={updated => setUser(current => current?.sub === updated.sub ? updated : current)} /> :
         isShop ? <ShopPage page={page} orderId={orderId} /> : <UserPage user={user} focusComposer={hash === "#/chat?focus=1"} />) :
-        <LoginPage onLogin={handleLogin} purpose={isShop ? page : undefined} />}
+        <LoginPage onLogin={handleLogin} returnTo={next} failedRedirect={hash.includes("failed=1")} purpose={routeFor(next)} />}
   </ShopProvider>;
 }
 createRoot(document.getElementById("root")).render(<Preferences><App /></Preferences>);

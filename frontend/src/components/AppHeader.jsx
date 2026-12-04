@@ -4,7 +4,7 @@ import Icon from "./Icon.jsx";
 import AccountMenu from "./AccountMenu.jsx";
 import { useShop } from "../shop.jsx";
 
-export default function AppHeader({ active, user, admin, onLogout }) {
+export default function AppHeader({ active, user, admin, onLogout, checkingSession, loginHref }) {
   const { t, language, theme, setLanguage, setTheme } = usePrefs();
   const {cart} = useShop();
   const header = useRef(null);
@@ -57,7 +57,7 @@ export default function AppHeader({ active, user, admin, onLogout }) {
           </a>;
         })}
       </nav>
-      <AccountMenu user={user} admin={admin} onLogout={onLogout} />
+      <AccountMenu user={user} admin={admin} onLogout={onLogout} checkingSession={checkingSession} loginHref={loginHref} />
     </div>
   </div></header>;
 }

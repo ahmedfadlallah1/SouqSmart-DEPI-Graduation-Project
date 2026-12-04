@@ -13,7 +13,7 @@ SESSIONS = BASE + "/sessions"
 
 def client(sub):
     user = {"sub": sub, "email": "same@email.example", "name": sub, "picture": None}
-    return TestClient(app, headers={"Authorization": "Bearer " + create_session_token(user)})
+    return TestClient(app, headers={"Cookie": "souqsmart_session=" + create_session_token(user)})
 
 
 def send(c, session_id, message):

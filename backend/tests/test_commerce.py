@@ -17,7 +17,7 @@ def user(sub):
 
 
 def client(sub):
-    return TestClient(app, headers={"Authorization": f"Bearer {create_session_token(user(sub))}"})
+    return TestClient(app, headers={"Cookie": f"souqsmart_session={create_session_token(user(sub))}"})
 
 
 @pytest.fixture(autouse=True)
@@ -76,10 +76,10 @@ def test_refresh_and_sign_in_again_preserve_wishlist_cart_and_order(monkeypatch)
     assert c.get("/api/v1/shop/cart").json() == cart
 
     monkeypatch.setattr("app.routes.auth.verify_google_token", lambda token: user("buyer"))
-    fresh_token = TestClient(app).post(
+    signed_in_again = TestClient(app, base_url="https://testserver")
+    assert signed_in_again.post(
         "/api/v1/auth/google", json={"credential": "verified-provider-fixture"}
-    ).json()["token"]
-    signed_in_again = TestClient(app, headers={"Authorization": f"Bearer {fresh_token}"})
+    ).status_code == 200
     assert signed_in_again.get("/api/v1/shop/cart").json() == cart
 
     assert peer.get("/api/v1/shop/cart").json()["items"] == []

@@ -16,7 +16,7 @@ def chat(monkeypatch, tmp_path):
     monkeypatch.setattr("app.database.seed.CATALOG_PATH", catalog)
     seed_database()
     user = {"sub": "catalog-regression", "email": "test@example.com", "name": "Test", "picture": None}
-    headers = {"Authorization": f"Bearer {create_session_token(user)}"}
+    headers = {"Cookie": f"souqsmart_session={create_session_token(user)}"}
     client = TestClient(app, headers=headers)
 
     def ask(question):

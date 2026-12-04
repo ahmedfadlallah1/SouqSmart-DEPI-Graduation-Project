@@ -3,7 +3,7 @@ import { usePrefs } from "../preferences.jsx";
 import AccountAvatar from "./AccountAvatar.jsx";
 import Icon from "./Icon.jsx";
 
-export default function AccountMenu({ user, admin, onLogout }) {
+export default function AccountMenu({ user, admin, onLogout, checkingSession, loginHref }) {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
   const wrapper = useRef(null);
@@ -46,7 +46,7 @@ export default function AccountMenu({ user, admin, onLogout }) {
         </div>
         <a href="#/profile" onClick={() => setOpen(false)}><Icon name="person" size={18} />{t("Profile", "الملف الشخصي")}</a>
         <button type="button" onClick={() => {setOpen(false); onLogout();}}>{t("Sign out", "تسجيل الخروج")}</button>
-      </> : <a href="#/chat" onClick={() => setOpen(false)}>{t("Sign in with Google", "الدخول بجوجل")}</a>}
+      </> : checkingSession ? <span role="status">{t("Account unavailable or loading", "الحساب غير متاح أو جاري تحميله")}</span> : <a href={loginHref} onClick={() => setOpen(false)}>{t("Sign in with Google", "الدخول بجوجل")}</a>}
       <a href="#/orders" className="account-orders-mobile" onClick={() => setOpen(false)}><Icon name="orders" size={18} />{t("Orders", "طلباتي")}</a>
       {!admin && <a href="#/admin" onClick={() => setOpen(false)}>{t("Admin sign-in", "دخول الإدارة")}</a>}
     </div>}

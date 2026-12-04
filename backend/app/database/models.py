@@ -126,6 +126,18 @@ def create_tables(connection):
         )
     """)
 
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS shopper_sessions (
+            token_hash TEXT PRIMARY KEY NOT NULL,
+            expires_at INTEGER NOT NULL,
+            sub TEXT NOT NULL,
+            email TEXT NOT NULL,
+            name TEXT NOT NULL,
+            picture TEXT
+        )
+    """)
+    connection.execute("CREATE INDEX IF NOT EXISTS shopper_sessions_expiry_idx ON shopper_sessions (expires_at)")
+
     for statement in CREATE_SHOP_TABLES:
         connection.execute(statement)
 
