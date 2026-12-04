@@ -3,8 +3,6 @@
 SouqSmart is a graduation project for Egyptian shoppers. Compare phones, laptops and headphones in EGP, ask a shopping assistant follow-up questions, and try checkout without paying or placing a real order. The project uses React and Vite, FastAPI, SQLite and LangGraph, with Groq, Chroma, Redis and Langfuse integrations.
 
 **Project repository:** [ahmedfadlallah1/DEPI_Graduation_Project](https://github.com/ahmedfadlallah1/DEPI_Graduation_Project).
-**Local demo:** [http://localhost:5173/](http://localhost:5173/) after setup below. No hosted demo is listed here.
-
 The original DEPI-PROJECT was contributed by Shahd Abdalghny and collaborators. This repository retains their Git history and contributor attribution.
 
 ## What you can try
