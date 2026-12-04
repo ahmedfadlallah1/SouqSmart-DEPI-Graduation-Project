@@ -1,5 +1,7 @@
 # SouqSmart
 
+**Live demo:** [Open SouqSmart on Microsoft Azure](https://souqsmart-demo-af.spaincentral.cloudapp.azure.com/). Google sign-in is required for chat and checkout. Demo orders do not involve payment or shipping.
+
 SouqSmart is a graduation project for Egyptian shoppers. Compare phones, laptops and headphones in EGP, ask a shopping assistant follow-up questions, and try checkout without paying or placing a real order. The project uses React and Vite, FastAPI, SQLite and LangGraph, with Groq, Chroma, Redis and Langfuse integrations.
 
 **Project repository:** [ahmedfadlallah1/SouqSmart-DEPI-Graduation-Project](https://github.com/ahmedfadlallah1/SouqSmart-DEPI-Graduation-Project).
