@@ -23,6 +23,8 @@ class AgentState(TypedDict, total=False):
     product_names: list
     product_ids: list
     metric: str | None
+    focused_queries: list[dict]
+    preserve_product_scope: bool
     operation: str
     presentation: str
     purchase_only: bool
@@ -90,7 +92,8 @@ def run_agent(session_id, message, *, owner=None):
         "catalog_last_updated": final_state.get("catalog_last_updated"),
         "price_sources": final_state.get("price_sources", []),
     }
-    save_turn(session_id, message, result, owner=owner)
+    save_turn(session_id, message, result, owner=owner,
+              preserve_product_scope=final_state.get("preserve_product_scope", False))
     return result
 
 

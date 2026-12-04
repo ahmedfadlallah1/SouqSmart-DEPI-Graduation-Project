@@ -1,6 +1,7 @@
 """Request parsing, catalog selection and deterministic answers."""
 import json
 import re
+from decimal import Decimal
 
 from app.agent import llm
 from app.agent.prompts import UNDERSTAND_PROMPT
@@ -15,6 +16,16 @@ PRIORITY_NAMES = {name for rules in SPEC_RULES.values() for name in rules}
 CATEGORIES_AR = {"phones": "موبايلات", "laptops": "لابتوبات", "headphones": "سماعات"}
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٬٫", "01234567890123456789,.")
 
+STOCK = re.compile(r"\b(?:in stock|out of stock|stock status|availability|available to buy)\b|متوفر|متاح للشراء|متاح للطلب|في المخزون|نفد")
+LIFETIME = re.compile(r"\b(?:lasts? (?:longer|shorter|longest|shortest)|battery life|battery hours)\b|مده (?:ال)?بطاري")
+DIFFERENCE = re.compile(r"\b(?:difference|by how (?:much|many))\b|الفرق|بفرق كام")
+TOTAL = re.compile(r"\b(?:total|combined (?:price|cost)|altogether)\b|اجمالي|مجموع")
+BUNDLE_BUDGET = re.compile(r"\b(?:afford (?:both|all)|enough for (?:both|all)|short by)\b|يكف\w*|ناقصني|تكفي")
+BUDGET_AMOUNT = re.compile(r"(?:\b(?:egp|budget(?: is)?|i have)\s*|معايا\s*|ميزانيتي\s*)"
+                           r"([\d,.]+)\s*(k\b|(?:ا?لاف|الف)\b)?")
+PRICE_STATUS = re.compile(r"\b(?:verified|unverified|confirmed)\b|موثق|مؤكد")
+CLAUSE = re.compile(r"[؟?؛;]\s*|\band\s+(?=(?:is|are|which|what|how|does|do|tell)\b)|\s+و(?=(?:هل|مين|انهي|ايه|كام))")
+CONTEXT = re.compile(r"\b(?:both|same (?:two|three|four)|it|each one)\b|الاتنين|للاتنين|التلاته|دول|لكل واحد")
 COMPARISON_WORDS = re.compile(r"\bcompar(?:e|ison)\b|قارن|مقارنة", re.I)
 REFERENCES = re.compile(
     r"\b(them|these|those|of the (two|three|four))\b|منهم|فيهم|من دول|التلات[هة]|الثلاث[هة]|الاتنين|المنتجات دي", re.I
@@ -119,6 +130,108 @@ def _all_names_explicit(message):
     return not re.search(r"\w", text)
 
 
+def _name_spans(message, catalog, *, allow_aliases=True):
+    names = {row["name"].lower(): row["name"] for row in catalog}
+    if allow_aliases:
+        aliases = {}
+        for row in catalog:
+            prefix = row["brand"] + " "
+            if row["name"].lower().startswith(prefix.lower()):
+                aliases.setdefault(row["name"][len(prefix):].lower(), []).append(row["name"])
+        names.update({a: values[0] for a, values in aliases.items() if len(values) == 1 and a not in names})
+    spans = []
+    for phrase, name in sorted(names.items(), key=lambda pair: -len(pair[0])):
+        for match in re.finditer(r"(?:(?<!\w)|(?<=و))" + re.escape(phrase) + r"(?![\w-])", message, re.I):
+            if not any(match.start() < end and start < match.end() for start, end, _ in spans):
+                spans.append((match.start(), match.end(), name))
+    return sorted(spans)
+
+
+def _measures(question):
+    """One clause may ask for several facts. Names are masked before parsing."""
+    low_price, high_price = bool(PRICE_LOW.search(question)), bool(PRICE_HIGH.search(question))
+    has_battery = bool(METRICS["battery"].search(question) or LIFETIME.search(question))
+    price = low_price or high_price or METRICS["price"].search(question) or (
+        not has_battery and re.search(r"\bhow much\b|بكام|بكم|كام جنيه", question))
+    if low_price or high_price:
+        directional = PRICE_LOW.sub(" ", PRICE_HIGH.sub(" ", question))
+    else:
+        directional = question
+    lo, hi = bool(LOW.search(directional)), bool(HIGH.search(directional))
+    op = ("min" if lo else "max") if lo != hi else "list"
+    if price:
+        price_op = ("min" if low_price else "max") if low_price != high_price else (op if not has_battery else "list")
+        if price_op == "list" and PRICE_STATUS.search(question) and not STOCK.search(question):
+            price_op = "status"
+        yield "price", price_op
+    if STOCK.search(question):
+        yield "stock", "list"
+    if has_battery:
+        yield "battery", f"difference_{op}" if DIFFERENCE.search(question) and op in ("min", "max") else op
+    for metric in ("ram", "storage", "camera", "value"):
+        if METRICS[metric].search(question):
+            yield metric, "max" if metric == "value" else op
+
+
+def _focused_plan(message, catalog, saved_ids):
+    # Strip names while retaining offsets, so connectors in a product name are not split.
+    spans = _name_spans(message, catalog)
+    # Normalization may remove diacritics; use unnormalized text for clause boundaries.
+    raw = list(message)
+    for start, end, _ in spans:
+        raw[start:end] = " " * (end - start)
+    masked_raw = "".join(raw)
+    question = normalize_question(masked_raw)
+    names = list(dict.fromkeys(name for _, _, name in spans))
+    refs = REFERENCES.search(question) or CONTEXT.search(question)
+
+    if TOTAL.search(question) or (refs and BUNDLE_BUDGET.search(question)):
+        if len(names) >= 2 or (not names and refs and len(saved_ids) >= 2):
+            amount = BUDGET_AMOUNT.search(question.translate(DIGITS))
+            budget = to_positive_price(amount[1]) if amount else None
+            if budget and amount[2]:
+                budget *= 1000
+            return [{"metric": "bundle", "operation": "list", "names": names, "budget": budget}]
+
+    if not names and not saved_ids:
+        return []
+    if not names and (PURCHASE.search(question) or re.search(
+        r"\b(?:recommend|show|find|under|budget|options)\b|رشح|ميزاني|عايز|عاوز|تحت", question
+    )):
+        return []  # categories/budgets are still handled by the recommendation workflow
+
+    clauses = []
+    start = 0
+    for match in CLAUSE.finditer(masked_raw.lower()):
+        clauses.append((start, match.start()))
+        start = match.end()
+    clauses.append((start, len(message)))
+    plans = []
+    for start, end in clauses:
+        clause = normalize_question(masked_raw[start:end])
+        measures = list(_measures(clause))
+        if not measures:
+            continue
+        local_names = list(dict.fromkeys(name for left, _, name in spans if start <= left < end))
+        local_refs = REFERENCES.search(clause) or CONTEXT.search(clause)
+        if not local_names:
+            # A reference before a newly named product points back, not forward.
+            directional_question = QUESTION.search(clause) and any(op in ("min", "max") for _, op in measures)
+            if not ((local_refs or directional_question) and saved_ids and start == 0 and len(clauses) > 1):
+                local_names = names
+        if not local_names and not (local_refs or (
+            QUESTION.search(clause) and not re.search(r"\d", clause)
+        )):
+            continue
+        if len(names) == 1 and COMPARISON_WORDS.search(question) and len(clauses) == 1:
+            return []  # don't silently drop an unresolved comparison target
+        for metric, operation in measures:
+            plan = {"metric": metric, "operation": operation, "names": local_names}
+            if plan not in plans:
+                plans.append(plan)
+    return plans
+
+
 def understand_request(state):
     msg = state["user_message"]
     saved = state["preferences"]
@@ -126,26 +239,14 @@ def understand_request(state):
     metric, operation = requested_measure(msg)
     named_comparison = bool(COMPARISON_WORDS.search(msg))
     price_question = bool(metric == "price" or re.search(r"\bhow much\b|بكام|بكم", question))
-    if named_comparison or price_question:
-        # Exact names take precedence over references to a previous comparison.
-        spans = []
+    if named_comparison or price_question or TOTAL.search(question) or BUNDLE_BUDGET.search(question) or list(_measures(question)):
         catalog = search_products()
-        for product in sorted(catalog, key=lambda p: -len(p["name"])):
-            for match in re.finditer(r"(?:(?<!\w)|(?<=و))" + re.escape(product["name"]) + r"(?!\w)", msg, re.I):
-                if not any(match.start() < end and start < match.end() for start, end, _ in spans):
-                    spans.append((match.start(), match.end(), product["name"]))
-        if price_question and not named_comparison and not spans:
-            # A product's unique brandless model spelling is also a safe exact match.
-            aliases = {}
-            for product in catalog:
-                prefix = product["brand"] + " "
-                if product["name"].casefold().startswith(prefix.casefold()):
-                    alias = product["name"][len(prefix):].casefold()
-                    aliases.setdefault(alias, []).append(product["name"])
-            for alias, names in sorted(aliases.items(), key=lambda item: -len(item[0])):
-                if len(names) == 1 and (match := re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", msg, re.I)):
-                    if not any(match.start() < end and start < match.end() for start, end, _ in spans):
-                        spans.append((match.start(), match.end(), names[0]))
+        plans = _focused_plan(msg, catalog, state.get("product_ids", []))
+        if plans:
+            product_names = list(dict.fromkeys(name for plan in plans for name in plan["names"]))
+            return {"intent": "compare" if product_names else "follow_up", "preferences": saved,
+                    "product_names": product_names, "focused_queries": plans}
+        spans = _name_spans(msg, catalog, allow_aliases=price_question and not named_comparison)
         remaining = _without_explicit_names(msg, spans)
         if named_comparison and len(spans) >= 2 and _all_names_explicit(remaining):
             metric, operation = requested_measure(remaining)
@@ -269,6 +370,20 @@ def resolve_name(name):
 
 
 def compare_named_products(state):
+    if state.get("focused_queries"):
+        saved_ids = state.get("product_ids", [])
+        names = state["product_names"]
+        rows = {row["name"]: row for row in search_products() if row["name"] in names}
+        previous = find_products_by_ids(saved_ids) if any(not query["names"] for query in state["focused_queries"]) else []
+        selected = {row["id"]: with_catalog_price(row) for row in [*previous, *(rows[name] for name in names if name in rows)]}
+        ids = [rows[name]["id"] for name in names if name in rows]
+        # Single-product drilldowns and compound follow-ups should not destroy
+        # an existing comparison (a new named set can still replace it).
+        preserve = bool(saved_ids and (not ids or set(ids) <= set(saved_ids) or any(
+            not query["names"] for query in state["focused_queries"])))
+        return {"products": list(selected.values()), "comparison": None, "search_message": "",
+                "presentation": "text", "preserve_product_scope": preserve}
+
     p, msg = state["preferences"], state["user_message"]
     missing = []
     if state["intent"] == "follow_up":
@@ -396,6 +511,94 @@ def write_focused_answer(state):
     return result
 
 
+def _price_amount(message, amount):
+    formatted = format_number(message, amount)
+    return localized(message, f"EGP {formatted}", f"{formatted} جنيه")
+
+
+def _render_focused_queries(state):
+    msg = state["user_message"]
+    all_products = state["products"]
+    by_name = {p["name"]: p for p in all_products}
+    by_id = {p["id"]: p for p in all_products}
+    queries = state["focused_queries"]
+    replies, sources = [], {}
+    for query in queries:
+        metric, operation = query["metric"], query["operation"]
+        products = ([by_name[name] for name in query["names"] if name in by_name] if query["names"] else
+                    [by_id[pid] for pid in state.get("product_ids", []) if pid in by_id])
+        if not products:
+            replies.append(localized(msg, "Which products do you mean?", "تقصد أنهي منتجات؟"))
+            continue
+        if metric == "bundle":
+            prices = [catalog_price(p) for p in products]
+            if query["budget"] is None:
+                replies.append(write_focused_answer({**state, "products": products, "metric": "price", "operation": "list"}))
+            unknown = [p["name"] for p, price in zip(products, prices) if price is None]
+            if unknown:
+                names = ", ".join(unknown)
+                replies.append(localized(msg, f"I can't calculate the total: no verified price for {names}.",
+                                         f"مقدرش أحسب الإجمالي: مفيش سعر مؤكد لـ {names}."))
+            else:
+                total = sum(Decimal(str(price)) for price in prices)
+                shown = _price_amount(msg, total)
+                replies.append(localized(msg, f"Total: {shown}.", f"الإجمالي: {shown}."))
+                if query["budget"] is not None:
+                    remaining = Decimal(str(query["budget"])) - total
+                    difference = _price_amount(msg, abs(remaining))
+                    if remaining < 0:
+                        replies.append(localized(msg, f"You're short by {difference}.", f"ناقصك {difference}."))
+                    elif remaining > 0:
+                        replies.append(localized(msg, f"Your budget covers it, with {difference} left.",
+                                                 f"ميزانيتك تكفي وهيتبقى معاك {difference}."))
+                    else:
+                        replies.append(localized(msg, "Your budget covers it exactly.", "ميزانيتك تكفي بالضبط."))
+        elif metric == "stock":
+            for product in products:
+                status = {
+                    "in_stock": ("Listed in stock", "متاح حسب الكتالوج"),
+                    "out_of_stock": ("Out of stock", "نفد لدى المتجر"),
+                }.get(product.get("stock_status"), ("Stock not confirmed", "التوفر غير مؤكد"))
+                store = product.get("price_store")
+                label = localized(msg, *status)
+                if store and product.get("stock_status") in ("in_stock", "out_of_stock"):
+                    label = f"{label} ({store})"
+                replies.append(f"{product['name']} - {label}")
+        elif metric == "price" and operation == "status":
+            for product in products:
+                price = catalog_price(product)
+                status = localized(msg, "Price not verified", "السعر غير مؤكّد")
+                if price is not None and product.get("price_status") == "verified":
+                    status = localized(msg, "Verified price", "سعر موثّق") + f": {_price_amount(msg, price)}"
+                replies.append(f"{product['name']} - {status}")
+        elif metric not in ("price",) and len({p["category"] for p in products}) > 1:
+            replies.append(localized(msg, "That specification isn't comparable across these categories.",
+                                     "المواصفة دي مينفعش تتقارن بين الفئات المختلفة دي."))
+        else:
+            effective_op = operation.removeprefix("difference_")
+            reply = write_focused_answer({**state, "products": products, "metric": metric, "operation": effective_op})
+            if len(queries) > 1 and operation == "list" and metric not in ("price", "value"):
+                label = {"battery": ("Battery", "البطارية"), "ram": ("RAM", "الرام"),
+                         "storage": ("Storage", "التخزين"), "camera": ("Camera", "الكاميرا")}[metric]
+                reply = f"{localized(msg, *label)}:\n{reply}"
+            replies.append(reply)
+            if operation.startswith("difference_"):
+                spec = SPEC_RULES[products[0]["category"]].get(metric)
+                values = [p.get(spec["column"]) for p in products] if spec else []
+                if len(values) == 2 and all(v is not None for v in values):
+                    unit = spec["unit"]
+                    shown = format_number(msg, abs(values[0] - values[1]))
+                    replies.append(localized(msg, f"Difference: {shown} {unit}.",
+                                             f"الفرق: {shown} {'ساعة' if unit == 'hours' else unit}."))
+                else:
+                    replies.append(localized(msg, "I need two known values to calculate the difference.",
+                                             "محتاج قيمتين معروفتين عشان أحسب الفرق."))
+        if metric in ("price", "bundle"):
+            for source in focused_price_sources(products, operation):
+                sources[(source["name"], source["url"])] = source
+    return "\n".join(replies), list(sources.values())
+
+
 def write_answer(state):
     """Never ask a model to associate amounts with products. Render the catalog rows directly."""
     products, msg = state["products"], state["user_message"]
@@ -404,6 +607,9 @@ def write_answer(state):
         return {"reply": note, "catalog_last_updated": None}
     last_updated = max(product["last_updated"] for product in products)
     metric, intent = state.get("metric"), state["intent"]
+    if state.get("focused_queries"):
+        reply, sources = _render_focused_queries(state)
+        return {"reply": reply, "catalog_last_updated": last_updated, "price_sources": sources}
     if state.get("presentation") == "text":
         reply = write_focused_answer(state)
         return {"reply": "\n".join(filter(None, (note, reply))), "catalog_last_updated": last_updated,

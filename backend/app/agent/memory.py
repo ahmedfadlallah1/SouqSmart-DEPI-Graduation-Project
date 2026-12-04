@@ -31,7 +31,7 @@ def visible_answer(result):
     return result
 
 
-def save_turn(session_id, user_message, result, *, owner=None):
+def save_turn(session_id, user_message, result, *, owner=None, preserve_product_scope=False):
     with write_transaction() as db:
         ensure_active(db, session_id)
         session = _select_session(db, session_id)
@@ -41,7 +41,7 @@ def save_turn(session_id, user_message, result, *, owner=None):
         ])[-MAX_CONTEXT_MESSAGES:]
         session["turns"].append({"message": user_message, "answer": visible_answer(result)})
         session["preferences"] = result["preferences"]
-        if result["products"] and result["intent"] in ("compare", "recommend"):
+        if not preserve_product_scope and result["products"] and result["intent"] in ("compare", "recommend"):
             session["product_ids"] = [p["id"] for p in result["products"]]
         db.execute("""INSERT INTO chat_sessions (id, state) VALUES (?, ?)
                       ON CONFLICT(id) DO UPDATE SET state=excluded.state""",
