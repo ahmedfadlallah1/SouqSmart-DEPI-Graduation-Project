@@ -13,9 +13,10 @@ def catalog(monkeypatch):
         {"id": i, "name": name, "brand": "Example", "category": "phones",
          "price_status": status, "price_egp": price, "last_updated": "2026-12-01"}
         for i, (name, status, price) in enumerate(zip(
-            names, ["verified", "unverified", "out_of_stock", "verified"], [1950.25, 40, 10, 1950.25]
+            names, ["verified", "unverified", "verified", "verified"], [1950.25, 40, 10, 1950.25]
         ), 1)
     ]
+    rows[2]["stock_status"] = "out_of_stock"
     monkeypatch.setattr("app.agent.nodes.search_products", lambda *args, **kwargs: rows)
     monkeypatch.setattr("app.agent.nodes.find_products_by_name", lambda name: [p for p in rows if p["name"] == name])
     monkeypatch.setattr("app.agent.nodes.find_products_by_ids", lambda ids: [p for pid in ids for p in rows if p["id"] == pid])

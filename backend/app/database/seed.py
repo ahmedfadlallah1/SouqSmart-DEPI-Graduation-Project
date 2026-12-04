@@ -83,6 +83,11 @@ def _check_evidence(product, line_number):
         elif url and not product["verified_on"]:
             raise ValueError(f"Line {line_number}: {url_key} needs a source URL and verification date")
 
+    stock = product["stock_status"]
+    if stock not in (None, "in_stock", "out_of_stock", "unknown"):
+        raise ValueError(f"Line {line_number}: unknown stock_status '{stock}'")
+    if stock in ("in_stock", "out_of_stock") and not all(product[k] for k in ("price_store", "price_url", "price_checked_on")):
+        raise ValueError(f"Line {line_number}: a confirmed stock status needs a seller, source URL and check date")
     if product["price_status"] == "verified":
         if product["price_egp"] is None or not product["price_store"]:
             raise ValueError(f"Line {line_number}: a verified price needs an amount and store")

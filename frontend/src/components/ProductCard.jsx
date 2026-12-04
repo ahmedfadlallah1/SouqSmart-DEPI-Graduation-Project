@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import ProductOffer, { PurchaseNote } from "./ProductOffer.jsx";
+import { purchasePrice } from "../catalogOffer.mjs";
 import { useShop } from "../shop.jsx";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
@@ -7,8 +9,10 @@ import ProductArtwork, { ProductArtworkCredit } from "./ProductArtwork.jsx";
 
 const highlight = { phones:["Battery","RAM","Camera"], laptops:["Processor","RAM","Storage"], headphones:["Battery life","Noise cancelling"] };
 
-export default function ProductCard({ product, rank, onAdd, selectedId }) {
-  const { t, label, nf, price, date } = usePrefs();
+export default function ProductCard({ product, rank, onAdd, selectedId, onCompare, compared = false, compareDisabled = false }) {
+  const { t, label, nf, date } = usePrefs();
+  const reasonId = useId();
+  const noOffer = purchasePrice(product) == null;
   const {savedIds, busy, loading, signedIn, toggleWishlist, addToCart, requireSignIn} = useShop();
   const [feedback, setFeedback] = useState(null);
   const canShop = Number.isSafeInteger(Number(product.id)) && Number(product.id) > 0;
@@ -34,7 +38,6 @@ export default function ProductCard({ product, rank, onAdd, selectedId }) {
   }
   const selected = selectedId != null && selectedId === product.id;
   const replaces = selectedId != null && !selected;
-  const sourced = product.price_status === "verified" || (!product.price_status && product.price_url && product.verified_on);
   return <article className="card product-card">
     <div className="product-card-media"><ProductArtwork product={product} />
       {canShop && <button type="button" className="icon-button product-heart" aria-pressed={saved}
@@ -50,10 +53,7 @@ export default function ProductCard({ product, rank, onAdd, selectedId }) {
         {product.value_score != null && <span>{t("Value score","تقييم القيمة")} {nf(product.value_score)}</span>}
       </div>
       <h3><bdi>{product.name}</bdi></h3>
-      <div className="price-row">
-        <strong><bdi>{product.price_egp == null ? (product.price_status === "out_of_stock" ? t("Unavailable","غير متاح") : t("Price not verified","السعر مش متحقق")) : price(product.price_egp)}</bdi></strong>
-        {product.price_egp != null && (sourced ? <a className="status-chip ok" href={product.price_url} target="_blank" rel="noopener noreferrer">{t("Verified price","سعر موثّق")}</a> : <span className="status-chip warn">{t("Demo price","سعر تجريبي")}</span>)}
-      </div>
+      <ProductOffer product={product} />
       <dl className="product-highlights">{(highlight[product.category] || []).map(key => spec.find(item => item[0] === key)).filter(Boolean).map(row)}</dl>
       <details className="product-details">
         <summary>{t("Details","التفاصيل")}</summary>
@@ -64,13 +64,18 @@ export default function ProductCard({ product, rank, onAdd, selectedId }) {
       </details>
     </div>
     <div className="product-purchase-actions">
-      {canShop && <button type="button" disabled={product.price_egp == null || (signedIn && (busy || loading))}
+      {canShop && <button type="button" aria-describedby={noOffer ? reasonId : undefined} disabled={noOffer || (signedIn && (busy || loading))}
         onClick={() => run(() => addToCart(product), t("Added to cart.", "اتضاف للسلة."))}>
         <Icon name="cart" size={17} />{t("Add to cart","أضف للسلة")}
       </button>}
-      {onAdd && <button type="button" className="secondary product-action" disabled={product.price_egp == null || selected} onClick={onAdd}>
+      {onAdd && <button type="button" className="secondary product-action" aria-describedby={noOffer ? reasonId : undefined} disabled={noOffer || selected} onClick={onAdd}>
         <Icon name={replaces ? "swap" : "plus"} size={17} />
         {selected ? t("In your plan","موجود في الخطة") : replaces ? t("Replace in plan","استبدل في الخطة") : t("Add to plan","أضف للخطة")}
+      </button>}
+      {canShop && <PurchaseNote product={product} id={reasonId} />}
+      {onCompare && <button type="button" className="secondary product-action" aria-pressed={compared}
+        disabled={compareDisabled && !compared} onClick={onCompare}>
+        {compared ? t("Remove from comparison", "إزالة من المقارنة") : t("Compare specs", "قارن المواصفات")}
       </button>}
       {feedback && <small role={feedback.kind === "is-error" ? "alert" : "status"} className={"product-purchase-message " + feedback.kind}>{feedback.text}</small>}
     </div>

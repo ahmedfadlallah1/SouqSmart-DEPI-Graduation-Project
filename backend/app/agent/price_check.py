@@ -15,6 +15,8 @@ PRICE_PATTERN = re.compile(
 
 def catalog_price(product):
     """A missing status permits legacy fixtures; explicit unsafe states never do."""
+    if product.get("stock_status") == "out_of_stock":
+        return None
     price = product.get("price_egp")
     status = product.get("price_status")
     if status is not None and str(status).strip().lower() != "verified":

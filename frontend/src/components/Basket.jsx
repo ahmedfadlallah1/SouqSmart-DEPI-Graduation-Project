@@ -3,6 +3,7 @@ import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
 import { fetchProducts } from "../api.js";
 import { useShop } from "../shop.jsx";
+import { purchasePrice } from "../catalogOffer.mjs";
 
 const key = "souqsmart:basket:v1";
 const event = "souqsmart-basket-updated";
@@ -18,7 +19,7 @@ function write(basket) {
   window.dispatchEvent(new CustomEvent(event, { detail: basket }));
 }
 export function addToBasket(product) {
-  if (!Number.isFinite(product.price_egp) || (product.price_status && product.price_status !== "verified")) return;
+  if (purchasePrice(product) == null) return;
   const basket = read();
   const { id, name, category } = product;
   write({ ...basket, items: [...basket.items.filter(x => x.category !== category), { id, name, category }] });
@@ -51,8 +52,7 @@ export function Basket() {
   }, []);
   const items = basket.items.map(saved => {
     const current = currentCatalog?.get(saved.id);
-    const currentPrice = current && Number.isFinite(current.price_egp) &&
-      (!current.price_status || current.price_status === "verified") ? current.price_egp : null;
+    const currentPrice = current ? purchasePrice(current) : null;
     return { ...saved, price_egp: currentPrice };
   });
   const total = items.reduce((sum,p) => sum + Math.round((p.price_egp ?? 0) * 100), 0) / 100;

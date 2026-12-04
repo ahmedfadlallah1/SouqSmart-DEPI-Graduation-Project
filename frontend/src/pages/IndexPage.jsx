@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchProducts } from "../api.js";
 import ProductCard from "../components/ProductCard.jsx";
+import CatalogComparison from "../components/CatalogComparison.jsx";
+import { verifiedPrice } from "../catalogOffer.mjs";
 import { addToBasket, Basket, useBasket } from "../components/Basket.jsx";
 import Icon from "../components/Icon.jsx";
 import Souqi from "../components/Souqi.jsx";
@@ -43,6 +45,16 @@ export default function IndexPage() {
   }, [theme]);
   const basket = useBasket();
   const [products,setProducts] = useState([]);
+  const [compareIds,setCompareIds] = useState([]);
+  const compared = compareIds.map(id => products.find(p => p.id === id)).filter(Boolean);
+  function toggleCompare(product) {
+    setCompareIds(ids => {
+      if (ids.includes(product.id)) return ids.filter(id => id !== product.id);
+      const first = products.find(p => p.id === ids[0]);
+      if (first?.category && first.category !== product.category) return [product.id];
+      return ids.length >= 3 ? ids : [...ids, product.id];
+    });
+  }
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState(null);
   const [retry,setRetry] = useState(0);
@@ -88,11 +100,11 @@ export default function IndexPage() {
 
   const min = numeric(minimum), max = numeric(maximum);
   const invalid = [min,max].some(n => n != null && (!Number.isFinite(n) || n < 0)) || (min != null && max != null && min > max);
-  const matches = invalid ? [] : products.filter(p => (!category || p.category===category) &&
-    (min == null || (p.price_egp != null && p.price_egp>=min)) &&
-    (max == null || (p.price_egp != null && p.price_egp<=max)));
-  matches.sort((a,b) => (a.price_egp == null)-(b.price_egp == null) ||
-    (a.price_egp-b.price_egp)*(order==="price-high" ? -1 : 1) || a.id-b.id);
+  const matches = invalid ? [] : products.filter(p => (!category || p.category === category) &&
+    (min == null || (verifiedPrice(p) != null && verifiedPrice(p) >= min)) &&
+    (max == null || (verifiedPrice(p) != null && verifiedPrice(p) <= max)));
+  matches.sort((a,b) => (verifiedPrice(a) == null)-(verifiedPrice(b) == null) ||
+    (verifiedPrice(a)-verifiedPrice(b))*(order==="price-high" ? -1 : 1) || a.id-b.id);
   const selected = Object.fromEntries(basket.items.map(item => [item.category,item.id]));
 
   return <main className="page catalog-page">
@@ -149,12 +161,14 @@ export default function IndexPage() {
       </div>
       <Basket />
     </div>
+    <CatalogComparison products={compared} clear={()=>setCompareIds([])} />
     {invalid && <p className="error" role="alert">{t("Use valid prices; the minimum cannot exceed the maximum.","اكتب أسعار صحيحة؛ أقل سعر ما ينفعش يبقى أكبر من أعلى سعر.")}</p>}
     {loading && <p className="empty-state" role="status">{t("Loading products…","جاري تحميل المنتجات…")}</p>}
     {error && <div className="empty-state" role="alert"><p>{issue(error)}</p>
       <button type="button" onClick={()=>setRetry(n=>n+1)}>{t("Try again","حاول تاني")}</button></div>}
     {!loading && !error && !invalid && (matches.length ? <div className="cards catalog-grid home-product-grid" ref={grid} tabIndex={-1} role="group" aria-labelledby="catalog-title">{matches.map(product =>
-      <ProductCard key={product.id} product={product} selectedId={selected[product.category]} onAdd={()=>addToBasket(product)} />)}</div> :
+      <ProductCard key={product.id} product={product} selectedId={selected[product.category]} onAdd={()=>addToBasket(product)} onCompare={()=>toggleCompare(product)}
+        compared={compareIds.includes(product.id)} compareDisabled={compared.length >= 3 && compared[0].category === product.category} />)}</div> :
       <p className="empty-state">{t("No products match these filters.","مفيش منتجات مطابقة للفلاتر.")}</p>)}
     </section>
   </main>;

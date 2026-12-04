@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS products (
 
 PRODUCT_EVIDENCE_COLUMNS = (
     'spec_status', 'spec_variant', 'spec_checked_on', 'spec_note',
-    'price_status', 'price_store', 'price_checked_on', 'price_note',
+    'stock_status', 'price_status', 'price_store', 'price_checked_on', 'price_note',
     'review_status', 'review_checked_on', 'review_note',
 )
 

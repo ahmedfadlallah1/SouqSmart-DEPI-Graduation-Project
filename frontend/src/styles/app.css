@@ -338,3 +338,14 @@ h1,h2,h3,p { margin:0; }
 
 .chat-price-sources { list-style:none; padding:0; margin:7px 0 0; display:flex; flex-wrap:wrap; gap:5px 10px; font-size:.81rem; }
 .chat-price-sources a { text-decoration:underline; text-underline-offset:2px; overflow-wrap:anywhere; }
+
+.product-offer { display: grid; gap: .3rem; align-content: start; }
+.product-offer .price-row { margin-block: 0; }
+.product-stock { font-size: .82rem; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+.product-stock[data-stock="out_of_stock"] { font-weight: 650; }
+.product-purchase-actions .product-purchase-message,
+.shop-wish-actions .product-purchase-message { color: var(--muted); line-height: 1.35; }
+.catalog-compare-panel { margin-block: .8rem 1rem; padding: .9rem; }
+.catalog-compare-panel summary { cursor: pointer; font-weight: 750; }
+.catalog-compare-panel .table-wrap { margin-block: .75rem; }
+button[aria-pressed="true"].product-action { border-color: var(--accent); }

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import ProductOffer, { PurchaseNote } from "../components/ProductOffer.jsx";
+import { purchasePrice } from "../catalogOffer.mjs";
 import Icon from "../components/Icon.jsx";
 import ProductArtwork from "../components/ProductArtwork.jsx";
 import { usePrefs } from "../preferences.jsx";
@@ -44,7 +46,7 @@ function RequestFailure({ error, retry }) {
 }
 
 function WishList({ items, busy, perform }) {
-  const { t, price } = usePrefs();
+  const { t } = usePrefs();
   if (!items.length) return <EmptyState page="wishlist" />;
   return <div className="shop-wishlist-grid">
     {items.map(product => <article key={product.id} className="card shop-wish-card">
@@ -52,10 +54,11 @@ function WishList({ items, busy, perform }) {
       <div className="shop-wish-info">
         <small><bdi>{product.brand}</bdi></small>
         <h2><bdi>{product.name}</bdi></h2>
-        <strong className="shop-price"><bdi>{product.price_egp == null ? t("Price unavailable", "السعر مش متاح") : price(product.price_egp)}</bdi></strong>
+        <ProductOffer product={product} />
       </div>
       <div className="shop-wish-actions">
-        <button type="button" disabled={busy || product.price_egp == null}
+        <PurchaseNote product={product} id={"wish-offer-" + product.id} />
+        <button type="button" aria-describedby={purchasePrice(product) == null ? "wish-offer-" + product.id : undefined} disabled={busy || purchasePrice(product) == null}
           onClick={() => perform("add", product)}>{t("Add to cart", "أضف للسلة")}</button>
         <button type="button" className="secondary" disabled={busy}
           aria-label={t("Remove from wishlist", "إزالة من المفضلة") + ": " + product.name}

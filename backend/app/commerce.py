@@ -69,7 +69,7 @@ def set_wishlist(sub, product_id, saved):
 
 def _catalog_cents(product):
     """Only current catalog prices take part in commerce totals."""
-    if product.get("price_status") not in (None, "", "verified"):
+    if product.get("stock_status") == "out_of_stock" or product.get("price_status") not in (None, "", "verified"):
         return None
     value = product.get("price_egp")
     if type(value) not in (int, float):
