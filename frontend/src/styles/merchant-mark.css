@@ -1,11 +1,20 @@
 .merchant-mark {
-  display:grid; place-items:center; inline-size:52px; block-size:38px; flex:none;
-  border-radius:.55rem; background:var(--tint); color:var(--accent); overflow:hidden;
+  display:flex; align-items:center; justify-content:center;
+  inline-size:52px; block-size:38px; padding:4px; box-sizing:border-box; flex:none;
+  border-radius:.55rem; background:var(--tint); color:var(--accent);
 }
 .merchant-mark--compact { inline-size:38px; block-size:26px; border-radius:.35rem; }
-.merchant-mark--logo { background:#fff; box-shadow:inset 0 0 0 1px var(--stroke); }
-.merchant-mark img { inline-size:100%; block-size:100%; padding:3px; box-sizing:border-box; object-fit:contain; }
-.merchant-mark svg { inline-size:20px; block-size:20px; }
+.merchant-mark--logo {
+  inline-size:72px; background:#fff; box-shadow:inset 0 0 0 1px var(--stroke);
+}
+.merchant-mark--compact.merchant-mark--logo { inline-size:62px; block-size:30px; }
+/* Some official wordmarks are designed for dark backgrounds. */
+.merchant-mark--dark { inline-size:96px; background:#202736; }
+.merchant-mark--compact.merchant-mark--dark { inline-size:86px; }
+.merchant-mark img {
+  display:block; inline-size:100%; block-size:100%; min-inline-size:0; min-block-size:0;
+  object-fit:contain; object-position:center;
+}
+.merchant-mark svg { inline-size:20px; block-size:20px; flex:none; }
 .merchant-mark--compact svg { inline-size:16px; block-size:16px; }
-.merchant-mark--compact.merchant-mark--logo { inline-size:52px; }
 .merchant-wordmark { color:#111; font-size:.56rem; letter-spacing:.035em; }
