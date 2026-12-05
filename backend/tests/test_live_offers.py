@@ -140,3 +140,27 @@ def test_wrapped_market_foreign_currency_is_not_allowed(monkeypatch):
     with _HTTPX_CLIENT(transport=httpx.MockTransport(respond)) as client:
         result = live_offers._lookup(client, live_offers.model_request("iPhone 13 Pro Max"), lambda _: None)
     assert result["status"] == "empty"
+
+
+def test_market_partner_competitors_field_still_requires_listing_evidence(monkeypatch):
+    def respond(request):
+        if request.url.path.endswith("/search"):
+            return httpx.Response(200, json={"success": True, "data": {
+                "results": [PRODUCT], "currency": "EGP",
+            }})
+        return httpx.Response(200, json={"success": True, "data": {
+            "product": PRODUCT, "currency": "EGP", "availability": {"in_stock_retailers": 3},
+            "competitors": [
+                _fixture_listing("Exact", 12000),
+                _fixture_listing("Different capacity", 9000, variant="256GB"),
+                _fixture_listing("Unknown stock", 8000, in_stock=None),
+                {"retailer": "Missing evidence", "price": 4200, "in_stock": True},
+            ],
+            "historical_data": [_fixture_listing("Not a current offer", 1000)],
+        }})
+
+    monkeypatch.setattr(live_offers, "_reserve", lambda: True)
+    with _HTTPX_CLIENT(transport=httpx.MockTransport(respond)) as client:
+        result = live_offers._lookup(client, live_offers.model_request("iPhone 13 Pro Max 128GB"), lambda _: None)
+    assert result["comparable_stores"] == 1
+    assert [(offer["store"], offer["price"]) for offer in result["offers"]] == [("Exact", 12000)]

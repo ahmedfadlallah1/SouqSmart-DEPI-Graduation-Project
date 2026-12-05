@@ -245,7 +245,8 @@ def _lookup(client, request, report):
         data = _fetch(client, f"/products/{quote(pid, safe='')}/market", deadline, {"days": 1})
         if str(data.get("currency", "EGP")).upper() != "EGP":
             continue
-        for row in _list(data, "offers", "listings"):
+        # The partner market response uses competitors, not the search results list.
+        for row in _list(data, "competitors", "offers", "listings"):
             offer = _offer(row, identity, product, request, now)
             if offer:
                 key = (offer["store"].casefold(), offer["seller"].casefold(), offer["url"])
