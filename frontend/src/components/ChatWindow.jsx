@@ -1,3 +1,4 @@
+import ChatHistoryResizer, { useHistoryWidth } from "./ChatHistoryResizer.jsx";
 import ChatMessage, { SouqiChatAvatar } from "./ChatMessage.jsx";
 import { chatStages, completedChatStages } from "../chatProgress.mjs";
 import "../styles/chat-progress.css";
@@ -109,6 +110,8 @@ export default function ChatWindow({ userId, user, focusComposer }) {
   const selectedRef = useRef(threadId);
   selectedRef.current = threadId;
   const [mobile, setMobile] = useState(() => matchMedia(mobileQuery).matches);
+  const shell = useRef(null);
+  const historySize = useHistoryWidth(shell);
   const toggle = useRef(null);
   const sidebar = useRef(null);
   const writer = useRef(null);
@@ -360,7 +363,7 @@ export default function ChatWindow({ userId, user, focusComposer }) {
       onToggle={setActionId} onOpen={()=>selectThread(item.id)} onAction={chooseAction}/>);
   }
 
-  return <section className="chat-shell" aria-label={t("SouqSmart chat","شات SouqSmart")}>
+  return <section className="chat-shell" ref={shell} style={{"--chat-history-width": historySize.width + "px"}} aria-label={t("SouqSmart chat","شات SouqSmart")}>
     {dialog && <ConversationDialog action={dialog} pending={actionPending} error={actionError}
       onClose={()=>{setDialog(null);setActionError(null);}}
       onConfirm={value=>applyAction(dialog.kind,dialog.item,value)} />}
@@ -399,6 +402,7 @@ export default function ChatWindow({ userId, user, focusComposer }) {
         </div>
       </div>
     </aside>}
+    {historyOpen && !mobile && <ChatHistoryResizer {...historySize} />}
     <div className="chat" inert={mobile && historyOpen ? "" : undefined}>
       <div className="chat-header">
         <div className="chat-actions">
