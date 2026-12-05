@@ -239,7 +239,7 @@ def report_progress(state, stage):
         callback(stage)
 
 
-def external_lookup_answer(state, request):
+def external_lookup_answer(state, request, catalog_matches=()):
     msg = state["user_message"]
     result = live_offers.search_live_offers(request, state.get("progress"))
     status = result["status"]
@@ -255,8 +255,19 @@ def external_lookup_answer(state, request):
         "results": ("Here are the offers found through PriceLens for that exact version. Check the final price at the store.",
                     "دي العروض اللي لقيتها لنفس النسخة من PriceLens. اتأكد من السعر النهائي عند المتجر."),
     }[status]
+    fallback = {}
+    if status in ("unavailable", "empty") and len(catalog_matches) == 1:
+        product = catalog_matches[0]
+        amount = catalog_price(product)
+        sources = focused_price_sources([product], "list")
+        if (amount is not None and is_orderable(product) and sources and sources[0].get("checked_on")
+                and (request.ram is None or product.get("ram_gb") == request.ram)):
+            current = _price_amount(msg, amount)
+            english += f" Catalog snapshot only: {product['name']} — {current}. This isn't a live price."
+            arabic += f" حسب آخر تحقق في الكتالوج: {product['name']} بسعر {current}. ده مش سعر لحظي."
+            fallback = {"price_sources": sources}
     return {"intent": "other", "presentation": "text", "reply": localized(msg, english, arabic),
-            "external_search": result, "preferences": state["preferences"]}
+            "external_search": result, "preferences": state["preferences"], **fallback}
 
 
 def understand_request(state):
@@ -285,7 +296,7 @@ def understand_request(state):
         shopper_model = live_offers.model_request(msg) if has_model else None
         if shopper_model and (missing and live_offers.market_requested(msg)
                               or exact and live_offers.configured() and live_offers.explicitly_external(msg)):
-            return external_lookup_answer(state, shopper_model)
+            return external_lookup_answer(state, shopper_model, exact if not missing else ())
         if missing:
             models = "، ".join(missing) if ar(msg) else ", ".join(missing)
             return {"intent": "other", "presentation": "text", "preferences": saved, "reply": localized(

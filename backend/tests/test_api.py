@@ -240,3 +240,51 @@ def test_stream_known_model_checks_catalog_and_prepares_answer(client, fake_llm)
     events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
     assert [event["stage"] for event in events[:-1]] == ["understanding", "catalog", "comparing", "reply"]
     assert "iPhone 15" in events[-1]["answer"]["reply"]
+
+
+@pytest.mark.parametrize("provider_status", [429, 503])
+def test_live_source_failure_offers_only_dated_catalog_fallback(client, fake_llm, monkeypatch, provider_status):
+    import httpx
+
+    from app.agent import live_offers, nodes
+
+    real_client = httpx.Client
+    provider_requests = []
+
+    def fail_provider(request):
+        provider_requests.append(request.url.path)
+        return httpx.Response(provider_status, json={"internal_detail": "not for shoppers"})
+
+    monkeypatch.setenv("SOUQSMART_PRICELENS_API_KEY", "test-only")
+    monkeypatch.setenv("SOUQSMART_PRICELENS_LICENSED", "1")
+    monkeypatch.setattr(live_offers, "_reserve", lambda: True)
+    monkeypatch.setattr(live_offers.httpx, "Client", lambda **kwargs: real_client(
+        **kwargs, transport=httpx.MockTransport(fail_provider)))
+    catalog = [
+        row | {"price_status": "verified", "stock_status": "in_stock", "price_egp": 45000,
+               "price_url": "https://retailer.example/iphone15", "price_store": "Test Retailer",
+               "price_checked_on": "2026-12-04"}
+        if row["name"] == "Apple iPhone 15" else row for row in nodes.search_products()
+    ]
+    monkeypatch.setattr(nodes, "search_products", lambda: catalog)
+
+    def send(message, prefix):
+        response = client.post("/api/v1/chat/stream", json={
+            "session_id": prefix + str(provider_status), "message": message,
+        })
+        assert response.status_code == 200
+        return [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+
+    known = send("Find the price of iPhone 15 online", "live-known-")
+    assert [e["stage"] for e in known[:-1]] == ["understanding", "catalog", "web_search"]
+    known_answer = known[-1]["answer"]
+    assert known_answer["external_search"]["status"] == "unavailable"
+    assert "Catalog snapshot only" in known_answer["reply"] and "EGP 45,000" in known_answer["reply"]
+    assert known_answer["price_sources"][0]["checked_on"] == "2026-12-04"
+    assert "not for shoppers" not in known_answer["reply"]
+
+    unknown = send("Find the price of iPhone 13 Pro Max online", "live-unknown-")[-1]["answer"]
+    assert unknown["external_search"]["status"] == "unavailable"
+    assert not unknown["price_sources"] and "45,000" not in unknown["reply"]
+    assert "iPhone 15" not in unknown["reply"]
+    assert provider_requests == ["/api/v1/partner/search"] * 2
