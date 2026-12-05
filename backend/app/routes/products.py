@@ -2,7 +2,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.tools.compare import recommend_products
-from app.tools.search import search_products
+from app.store_offers import offers_for, ranked_offers
+from app.tools.search import find_products_by_ids, search_products
 
 router = APIRouter()
 
@@ -43,3 +44,21 @@ def recommend(request: RecommendRequest):
         )
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
+
+
+@router.get("/products/{product_id}")
+def product_details(product_id: int):
+    """One exact catalog product and its recorded retailer listings, without paid-link data."""
+    products = find_products_by_ids([product_id]) if 0 < product_id <= 2_147_483_647 else []
+    if not products:
+        raise HTTPException(status_code=404, detail="Product not found.")
+    product = products[0]
+    offers = offers_for(product)
+    ranked, includes_shipping = ranked_offers(offers)
+    available = {o["id"] for o in ranked}
+    unranked = [o for o in offers if o["id"] not in available]
+    best, _ = ranked_offers(offers, unconditional=True)
+    # With mixed shipping information, keep displayed price and shipping separate.
+    return {"product": product, "offers": ranked + unranked,
+            "primary_offer_id": (best or ranked or unranked or [{}])[0].get("id"),
+            "rank_includes_shipping": includes_shipping}

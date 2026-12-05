@@ -184,6 +184,7 @@ def test_comparing_an_unknown_product_explains_the_problem(fake_llm):
     result = run_agent("s1", "compare iPhone 15 and Nokia 3310")
     assert [p["name"] for p in result["products"]] == ["Apple iPhone 15"]
     assert "could not find" in result["reply"] and "Nokia 3310" in result["reply"]
+    assert "Live retailer search is not enabled" in result["reply"]
 
 
 # ---------- The cache ----------

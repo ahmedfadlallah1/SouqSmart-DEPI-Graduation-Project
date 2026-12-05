@@ -2,8 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
 import "../styles/souqi.css";
 
-let greetedThisPageLoad = false;
-
 function SouqiArt({ arm }) {
   const id = useId();
   return <svg className="souqi-art" viewBox="0 0 88 90" focusable="false" aria-hidden="true">
@@ -41,201 +39,46 @@ function SouqiArt({ arm }) {
 export default function Souqi() {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
-  const [peeking, setPeeking] = useState(false);
-  const greetFromAbove = useRef(!greetedThisPageLoad);
-  const [manual, setManual] = useState(false);
   const trigger = useRef(null);
+  const widget = useRef(null);
   const arm = useRef(null);
   const animation = useRef(null);
-  const motion = useRef(null);
-  const widget = useRef(null);
   const bubble = useId();
 
   const wave = useCallback(() => {
-    if (document.hidden || motion.current?.matches || !arm.current) return;
+    if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !arm.current?.animate) return;
     animation.current?.cancel();
     animation.current = arm.current.animate([
-      { transform:"rotate(0deg)", offset:0 },
-      { transform:"rotate(-23deg)", offset:0.15 },
-      { transform:"rotate(17deg)", offset:0.34 },
-      { transform:"rotate(0deg)", offset:0.5 },
-      { transform:"rotate(-23deg)", offset:0.65 },
-      { transform:"rotate(17deg)", offset:0.84 },
-      { transform:"rotate(0deg)", offset:1 },
-    ], { duration:1500, easing:"ease-in-out" });
-    return animation.current;
+      { transform:"rotate(0deg)" },
+      { transform:"rotate(-16deg)" },
+      { transform:"rotate(11deg)" },
+      { transform:"rotate(0deg)" },
+    ], { duration:590, easing:"ease-in-out" });
   }, []);
-
+  useEffect(() => () => animation.current?.cancel(), []);
   useEffect(() => {
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    motion.current = preference;
-    let timer, introDelay, frame, generation = 0;
-    function refresh() {
-      const request = ++generation;
-      window.clearInterval(timer);
-      window.clearTimeout(introDelay);
-      window.cancelAnimationFrame(frame);
-      animation.current?.cancel();
-      if (document.hidden || preference.matches) return;
-      frame = window.requestAnimationFrame(() => {
-        function schedule() {
-          if (request === generation && !document.hidden && !preference.matches) {
-            timer = window.setInterval(wave, 8000);
-          }
-        }
-        function greet() {
-          const intro = wave();
-          // Anchor repeats to the first painted wave.
-          if (intro) intro.ready.then(schedule, schedule);
-        }
-        if (greetFromAbove.current) {
-          greetFromAbove.current = false;
-          introDelay = window.setTimeout(greet, 1400);
-        } else greet();
-      });
+    if (!open) return;
+    function outside(event) {
+      if (!widget.current?.contains(event.target)) setOpen(false);
     }
-    refresh();
-    document.addEventListener("visibilitychange", refresh);
-    preference.addEventListener("change", refresh);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
     return () => {
-      generation++;
-      window.clearTimeout(introDelay);
-      window.clearInterval(timer);
-      window.cancelAnimationFrame(frame);
-      animation.current?.cancel();
-      document.removeEventListener("visibilitychange", refresh);
-      preference.removeEventListener("change", refresh);
-      motion.current = null;
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
     };
-  }, [wave]);
-
-  useEffect(() => {
-    const mascot = widget.current;
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let previous = Math.max(0, window.scrollY);
-    let frame = 0, settle = 0;
-    const atRest = () => { delete mascot.dataset.glide; };
-    function update() {
-      frame = 0;
-      const current = Math.max(0, window.scrollY);
-      const delta = current - previous;
-      if (Math.abs(delta) < 5 && current !== 0) return;
-      previous = current;
-      window.clearTimeout(settle);
-      if (preference.matches || document.hidden ||
-          mascot.contains(document.activeElement) ||
-          (matchMedia("(hover: hover)").matches && mascot.matches(":hover"))) return;
-      if (current === 0) atRest();
-      else mascot.dataset.glide = delta > 0 ? "up" : "down";
-      settle = window.setTimeout(atRest, 850);
-    }
-    function onScroll() {
-      if (!frame && !preference.matches) frame = window.requestAnimationFrame(update);
-    }
-    function syncPreference() {
-      window.cancelAnimationFrame(frame);
-      window.clearTimeout(settle);
-      frame = 0;
-      previous = Math.max(0, window.scrollY);
-      atRest();
-    }
-    window.addEventListener("scroll", onScroll, { passive:true });
-    preference.addEventListener("change", syncPreference);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      preference.removeEventListener("change", syncPreference);
-      syncPreference();
-    };
-  }, []);
-
-  // Run once per full page load, not once per Chrome tab/session. Don't spend
-  // the greeting in a hidden tab or repeat it when returning from chat.
-  useEffect(() => {
-    if (greetedThisPageLoad) return;
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const startScroll = window.scrollY;
-    let timer;
-    function planGreeting() {
-      window.clearTimeout(timer);
-      if (greetedThisPageLoad) return;
-      if (document.hidden) {
-        greetFromAbove.current = true;
-        setPeeking(false);
-        setOpen(false);
-        return;
-      }
-      timer = window.setTimeout(() => {
-        if (greetedThisPageLoad || document.hidden) return;
-        setOpen(true);
-        if (preference.matches) greetedThisPageLoad = true;
-        else setPeeking(true);
-      }, 520);
-    }
-    function yieldToScroll() {
-      if (greetedThisPageLoad || Math.abs(window.scrollY - startScroll) < 12) return;
-      greetedThisPageLoad = true;
-      window.clearTimeout(timer);
-      setPeeking(false);
-      setOpen(false);
-    }
-    function onPreference() {
-      if (!preference.matches) return;
-      if (widget.current?.hasAttribute("data-peek")) {
-        greetedThisPageLoad = true;
-        setPeeking(false);
-      }
-    }
-    document.addEventListener("visibilitychange", planGreeting);
-    window.addEventListener("scroll", yieldToScroll, { passive:true });
-    preference.addEventListener("change", onPreference);
-    planGreeting();
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", planGreeting);
-      window.removeEventListener("scroll", yieldToScroll);
-      preference.removeEventListener("change", onPreference);
-    };
-  }, []);
-
-  // The automatic welcome yields to shopping on narrow screens. A manually
-  // opened bubble stays open until the shopper dismisses it.
-  useEffect(() => {
-    if (!open || manual) return;
-    const products = document.querySelector(".home-product-grid");
-    const onScroll = () => {
-      if (window.matchMedia("(max-width: 640px)").matches &&
-          (products || document.querySelector(".home-product-grid"))?.getBoundingClientRect().top < window.innerHeight * 0.86 &&
-          !widget.current?.contains(document.activeElement)) setOpen(false);
-    };
-    window.addEventListener("scroll", onScroll, { passive:true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [open, manual]);
+  }, [open]);
 
   function dismiss() {
-    greetedThisPageLoad = true;
-    setPeeking(false);
     setOpen(false);
     trigger.current?.focus({ preventScroll:true });
   }
-  function showWelcome(event) {
-    greetedThisPageLoad = true;
-    if (!event.detail) wave(); // Keyboard and assistive-technology activation.
-    setManual(true);
-    setOpen(true);
-  }
-  return <div className="souqi-viewport"><aside ref={widget} className="souqi" data-peek={peeking ? "" : undefined}
-    onAnimationEnd={event => {
-      if (event.target !== event.currentTarget || event.animationName !== "souqi-peek") return;
-      greetedThisPageLoad = true;
-      setPeeking(false);
-      if (!manual) setOpen(false);
-    }} aria-label={t("Souqi, shopping assistant","سوقي، مساعد التسوق")}
+  return <aside ref={widget} className="souqi" aria-label={t("Souqi, shopping assistant","سوقي، مساعد التسوق")}
     onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); dismiss(); } }}>
     <button type="button" ref={trigger} className="souqi-trigger" aria-expanded={open}
-      aria-controls={bubble} aria-label={t("Souqi","سوقي")} onClick={showWelcome}
-      onPointerEnter={event => { if (event.pointerType === "mouse" || event.pointerType === "pen") wave(); }}
-      onPointerDown={event => { if (event.pointerType === "touch") wave(); }}>
+      aria-controls={bubble} aria-label={t("Souqi","سوقي")} onClick={() => { if (!open) wave(); setOpen(value => !value); }}>
       <SouqiArt arm={arm} />
+      <span>{t("Meet Souqi","اتعرّف على سوقي")}</span>
     </button>
     <section id={bubble} className="souqi-bubble" hidden={!open} aria-label={t("Welcome from Souqi","ترحيب من سوقي")}>
       <button className="souqi-close" type="button" onClick={dismiss} aria-label={t("Close welcome","إغلاق الترحيب")}>
@@ -243,9 +86,9 @@ export default function Souqi() {
           <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
         </svg>
       </button>
-      <p>{t("Hi 👋 I’m Souqi, your shopping assistant. What’s your budget?",
-        "أهلًا 👋 أنا سوقي، مساعدك في التسوّق. بتدوّر على جهاز في حدود كام؟")}</p>
-      <a className="souqi-chat" href="#/chat?focus=1" onClick={() => { greetedThisPageLoad = true; }}>{t("Let’s chat","يلا نتشات")}</a>
+      <p>{t("Hi! I’m Souqi, your shopping assistant. Tell me what you need and your budget.",
+        "أهلًا! أنا سوقي، مساعدك في التسوّق. قولّي بتدور على إيه وميزانيتك كام.")}</p>
+      <a className="souqi-chat" href="#/chat?focus=1">{t("Let’s chat","يلا نتشات")}</a>
     </section>
-  </aside></div>;
+  </aside>;
 }

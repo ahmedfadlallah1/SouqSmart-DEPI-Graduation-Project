@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import ProductOffer, { PurchaseNote } from "./ProductOffer.jsx";
 import { purchasePrice } from "../catalogOffer.mjs";
 import { useShop } from "../shop.jsx";
+import { hrefForProduct, rememberCatalogReturn } from "../productRoute.mjs";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
 import CatalogEvidence from "./CatalogEvidence.jsx";
@@ -12,6 +13,7 @@ const highlight = { phones:["Battery","RAM","Camera"], laptops:["Processor","RAM
 export default function ProductCard({ product, rank, onAdd, selectedId, onCompare, compared = false, compareDisabled = false, placement = "catalog" }) {
   const { t, label, nf, date } = usePrefs();
   const reasonId = useId();
+  const detailHref = hrefForProduct(product.id);
   const noOffer = purchasePrice(product) == null;
   const {savedIds, busy, loading, signedIn, toggleWishlist, addToCart, requireSignIn} = useShop();
   const [feedback, setFeedback] = useState(null);
@@ -39,7 +41,10 @@ export default function ProductCard({ product, rank, onAdd, selectedId, onCompar
   const selected = selectedId != null && selectedId === product.id;
   const replaces = selectedId != null && !selected;
   return <article className="card product-card">
-    <div className="product-card-media"><ProductArtwork product={product} />
+    <div className="product-card-media">{detailHref
+      ? <a className="product-image-link" href={detailHref} aria-label={t("View product details", "افتح تفاصيل المنتج") + ": " + product.name}
+          onClick={() => rememberCatalogReturn(product.id)}><ProductArtwork product={product} /></a>
+      : <ProductArtwork product={product} />}
       {canShop && <button type="button" className="icon-button product-heart" aria-pressed={saved}
         title={heartLabel} aria-label={heartLabel + ": " + product.name} disabled={signedIn && (busy || loading)}
         onClick={() => run(() => toggleWishlist(product), saved ? t("Removed from wishlist.", "اتشال من المفضلة.") : t("Saved to wishlist.", "اتحفظ في المفضلة."))}>
@@ -52,7 +57,8 @@ export default function ProductCard({ product, rank, onAdd, selectedId, onCompar
         {rank === 1 && <span>{t("Best value","أفضل قيمة")}</span>}
         {product.value_score != null && <span>{t("Value score","تقييم القيمة")} {nf(product.value_score)}</span>}
       </div>
-      <h3><bdi>{product.name}</bdi></h3>
+      <h3>{detailHref ? <a className="product-title-link" href={detailHref} data-product-link={product.id}
+        onClick={() => rememberCatalogReturn(product.id)}><bdi>{product.name}</bdi></a> : <bdi>{product.name}</bdi>}</h3>
       <ProductOffer product={product} placement={placement} />
       <dl className="product-highlights">{(highlight[product.category] || []).map(key => spec.find(item => item[0] === key)).filter(Boolean).map(row)}</dl>
       <details className="product-details">

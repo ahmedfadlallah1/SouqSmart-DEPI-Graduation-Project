@@ -133,19 +133,21 @@ export default function IndexPage() {
       </div>
     </section>
     <section className="home-categories" aria-labelledby="category-title">
-      <h2 id="category-title">{t("Shop by category","تسوّق حسب الفئة")}</h2>
+      <div className="home-categories-heading">
+        <h2 id="category-title">{t("Shop by category","تسوّق حسب الفئة")}</h2>
+        <Souqi />
+      </div>
       <div className="home-category-grid">
         {categories.map(({key,icon,file,en,ar}) => <button type="button" key={key} aria-pressed={category===key}
           className="home-category" onClick={()=>chooseCategory(key)}>
           <span className="home-category-image" aria-hidden="true">
             <Icon name={icon} size={28} />
-            <img src={asset("product-media/"+file)} alt="" decoding="async" onError={event=>{event.currentTarget.hidden=true;}}/>
+            <img src={asset("product-media/"+file)} alt="" loading="lazy" decoding="async" onError={event=>{event.currentTarget.hidden=true;}}/>
           </span>
           <span>{t(en,ar)}</span>
         </button>)}
       </div>
     </section>
-    <Souqi />
     <section className="home-results" ref={results} tabIndex={-1} aria-labelledby="catalog-title">
       <div className="home-results-heading">
         <h2 id="catalog-title">{t("Products","المنتجات")}</h2>

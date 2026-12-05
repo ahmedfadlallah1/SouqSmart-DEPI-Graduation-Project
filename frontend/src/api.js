@@ -108,3 +108,5 @@ export async function recordOfferClick(click) {
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(click),
   });
 }
+
+export const fetchProductDetails = (id, signal) => request("/products/" + encodeURIComponent(id), { signal });

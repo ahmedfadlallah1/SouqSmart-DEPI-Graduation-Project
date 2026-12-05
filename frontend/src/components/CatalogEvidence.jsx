@@ -9,7 +9,7 @@ function localNote(note, ar) {
   return ar ? localized || en : en;
 }
 
-export default function CatalogEvidence({ product, placement = "product_details" }) {
+export default function CatalogEvidence({ product, placement = "product_details", hidePrice = false }) {
   const { t, ar, date } = usePrefs();
   const source = (url, label) => url?.startsWith("https://")
     ? <a href={url} target="_blank" rel="noopener noreferrer">{label}</a> : null;
@@ -27,14 +27,14 @@ export default function CatalogEvidence({ product, placement = "product_details"
       {source(product.spec_url,t("Manufacturer source","مصدر الشركة المصنّعة"))}
       {checked(product.spec_checked_on || (product.spec_url && product.verified_on))}
     </li>
-    <li>
+    {!hidePrice && <li>
       <strong>{t("Price and availability","السعر والتوفّر")}</strong>
       <ProductOffer product={product} showStoreLink={false} />
       {product.price_store && <span className="small">{t("Seller", "المتجر")}: <bdi>{product.price_store}</bdi></span>}
       {localNote(product.price_note, ar) && <span className="small" dir="auto">{localNote(product.price_note, ar)}</span>}
       {verifiedPrice(product) != null && <StoreOfferLink productId={product.id} url={product.price_url} placement={placement} compact />}
       {product.price_checked_on && <span className="small">{t("Last checked", "آخر تحقق")}: <bdi>{date(product.price_checked_on)}</bdi></span>}
-    </li>
+    </li>}
     <li>
       <strong>{t("Customer review","رأي عميل")}</strong>
       {review==="verified" && product.review_excerpt

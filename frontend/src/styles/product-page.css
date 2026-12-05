@@ -1,0 +1,65 @@
+.product-page {
+  --detail-radius: 1.25rem;
+  --detail-gap: clamp(1rem, 3vw, 3.35rem);
+  max-inline-size: 1240px;
+  padding-block-start: .95rem;
+}
+.detail-back {
+  display:flex; flex-wrap:wrap; gap:.55rem; align-items:center; color:var(--muted);
+  margin-block-end:.8rem; font-size:.91rem;
+}
+.detail-back a,.detail-buy-actions > a { text-underline-offset:.24em; font-weight:650; }
+.product-hero-grid {
+  display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+  grid-template-areas:"gallery intro" "gallery purchase"; gap:.85rem var(--detail-gap); align-items:start;
+}
+.detail-gallery { grid-area:gallery; min-inline-size:0; }
+.detail-intro { grid-area:intro; min-inline-size:0; }
+.detail-buy { grid-area:purchase; min-inline-size:0; }
+.detail-kicker { margin:0 0 .2rem; display:flex; gap:.45em; font-size:.82rem; font-weight:700; color:var(--muted); }
+.detail-intro h1 { font-size:clamp(1.7rem, 3.4vw, 3.15rem); line-height:1.08; letter-spacing:-.042em; margin:0; overflow-wrap:anywhere; }
+.detail-intro h1:focus { outline:none; }
+:lang(ar) .detail-intro h1 { letter-spacing:normal; line-height:1.23; }
+.detail-exact-variant { color:var(--muted); font-size:.92rem; margin-block:.5rem 0; line-height:1.45; }
+.detail-exact-variant span { font-weight:650; color:var(--text); }
+.detail-variant-note,.detail-snapshot,.detail-buy-actions p { color:var(--muted); font-size:.86rem; line-height:1.4; margin:.35rem 0; }
+.detail-buy,.detail-section {
+  border:1px solid var(--stroke); border-radius:var(--detail-radius); background:var(--surface);
+  padding:clamp(.9rem,2vw,1.35rem);
+}
+.detail-buy h2 { margin:0; font-size:1rem; color:var(--muted); }
+.detail-price { font-size:clamp(1.38rem, 2.8vw, 2.22rem); font-weight:800; letter-spacing:-.02em; line-height:1.22; margin:.15rem 0 .4rem; overflow-wrap:anywhere; }
+.detail-offer-status { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; }
+.detail-merchant-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:.7rem 0; gap:.4rem .75rem; }
+.detail-merchant-facts > div,.detail-specs > div { min-inline-size:0; }
+.detail-merchant-facts dt,.detail-specs dt { color:var(--muted); font-size:.8rem; }
+.detail-merchant-facts dd,.detail-specs dd { margin:0; overflow-wrap:anywhere; font-weight:650; font-size:.92rem; }
+.detail-buy-actions { margin-block:.65rem; }
+.detail-buy-actions .store-offer-outbound { display:grid; }
+.detail-buy-actions .store-offer-link { min-block-size:44px; justify-content:center; background:var(--primary); color:white; text-decoration:none; border:1px solid transparent; }
+.detail-buy-actions .store-offer-link:hover { opacity:.92; }
+.detail-terms { font-size:.83rem; color:var(--muted); }
+.detail-terms summary { cursor:pointer; }
+.detail-terms p { margin:.25rem 0 .65rem; }
+.detail-highlight { list-style:none; display:flex; flex-wrap:wrap; gap:.4rem; padding:0; margin:.6rem 0 0; }
+.detail-highlight li { color:var(--muted); font-size:.79rem; background:var(--soft); border-radius:.6rem; padding:.25rem .45rem; }
+.detail-section { margin-block:1.25rem 0; scroll-margin-top:var(--catalog-scroll-offset,6rem); }
+.detail-section h2 { margin-block:0 .7rem; font-size:clamp(1.25rem,2vw,1.65rem); }
+.detail-specs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr)); gap:.75rem; margin:0; }
+.detail-specs > div { border:1px solid var(--stroke); border-radius:.65rem; padding:.7rem; }
+.detail-offers { padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr)); gap:1rem; list-style:none; }
+.detail-offers li { border:1px solid var(--stroke); border-radius:.85rem; padding:.75rem; min-width:0; }
+.product-image-link { display:block; color:inherit; text-decoration:none; }
+.product-body h3 a { color:inherit; text-decoration:none; }
+.product-body h3 a:hover { text-decoration:underline; text-underline-offset:.17em; }
+
+@media(max-width: 730px) {
+  .product-page { padding-inline:.85rem; padding-block-start:.65rem; }
+  .product-hero-grid { grid-template-columns:minmax(0,1fr); grid-template-areas:"intro" "gallery" "purchase"; gap:.68rem; }
+  .detail-gallery .gallery-main-image { height:clamp(12rem,62vw,21rem); aspect-ratio:auto; }
+  .detail-gallery .gallery-thumbs { margin-block-start:.36rem; }
+  .detail-gallery .gallery-thumbs button { inline-size:3.2rem; block-size:2.5rem; }
+  .detail-intro h1 { line-height:1.14; }
+  .detail-buy { padding:.72rem .8rem; }
+  .detail-exact-variant { margin-block:.25rem 0; }
+}

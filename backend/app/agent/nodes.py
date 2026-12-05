@@ -296,8 +296,8 @@ def understand_request(state):
             result.update(intent="compare", preferences=saved, metric="price", operation="list")
             return result
         if price_question and find_unknown_prices(result["reply"], ()):
-            result["reply"] = localized(msg, "I don't have a verified catalog price for that. Which exact model do you mean?",
-                                       "مفيش عندي سعر موثّق في الكتالوج. تقصد أنهي موديل بالضبط؟")
+            result["reply"] = localized(msg, "I don't have a verified catalog price for that. Live retailer search is not enabled. Which exact model do you mean?",
+                                       "مفيش عندي سعر موثّق في الكتالوج. البحث المباشر في المتاجر مش مفعّل حاليًا. تقصد أنهي موديل بالضبط؟")
         result["preferences"] = saved
         result["reply"] = result["reply"] or localized(msg,
             "I can help you find and compare phones, laptops and headphones.",
@@ -413,7 +413,8 @@ def compare_named_products(state):
     note = ""
     if missing:
         names = ", ".join(missing)
-        note = localized(msg, f"I could not find: {names}.", f"ملقتش في الكتالوج: {names}.")
+        note = localized(msg, f"I could not find {names} in the catalog. Live retailer search is not enabled.",
+                         f"ملقتش في الكتالوج: {names}. البحث المباشر في المتاجر مش مفعّل حاليًا.")
     if not products or len({product["category"] for product in products}) > 1:
         reason = localized(msg, "I can only compare products from the same category.",
                              "أقدر أقارن المنتجات لما تكون من نفس الفئة.")

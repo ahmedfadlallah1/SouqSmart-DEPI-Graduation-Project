@@ -50,11 +50,14 @@ def _money(value, *, allow_zero=False):
 
 def _default_offer(product):
     price, url, store = (product.get(k) for k in ("price_egp", "price_url", "price_store"))
-    if not (product.get("price_status") == "verified" and _money(price) and _safe_url(url) and store):
+    confirmed_price = product.get("price_status") == "verified" and _money(price)
+    stock = product.get("stock_status") or "unknown"
+    if not (_safe_url(url) and store and (confirmed_price or (
+            stock == "out_of_stock" and _checked_on(product.get("price_checked_on"))))):
         return None
     store, sep, seller = store.partition(" · ")
     return {"id": "catalog", "product_id": product["id"], "store": store, "seller": seller if sep else "",
-            "url": url, "price_egp": price, "shipping_egp": None, "variant": product.get("spec_variant"),
+            "url": url, "price_egp": price if confirmed_price else None, "shipping_egp": None, "variant": product.get("spec_variant"),
             "stock": product.get("stock_status") or "unknown", "condition": "new", "terms": "",
             "checked_on": product.get("price_checked_on")}
 
@@ -93,7 +96,7 @@ def offers_for(product):
 
 def ranked_offers(offers, *, unconditional=False):
     """Pricing only. Never read affiliate settings, ads, or engagement here."""
-    eligible = [o for o in offers if o["stock"] == "in_stock" and (not unconditional or not o["terms"])]
+    eligible = [o for o in offers if o["stock"] == "in_stock" and _money(o["price_egp"]) and (not unconditional or not o["terms"])]
     with_shipping = bool(eligible) and all(o["shipping_egp"] is not None for o in eligible)
     def amount(offer):
         return offer["price_egp"] + (offer["shipping_egp"] if with_shipping else 0)

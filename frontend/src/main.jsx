@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { fetchCurrentUser, fetchMonitoring, signOut } from "./api.js";
 import { Preferences, usePrefs } from "./preferences.jsx";
 import { StoreLinksProvider } from "./components/StoreOfferLink.jsx";
 import AppHeader from "./components/AppHeader.jsx";
 import IndexPage from "./pages/IndexPage.jsx";
+import ProductPage from "./pages/ProductPage.jsx";
+import { idFromProductRoute, takeCatalogReturn } from "./productRoute.mjs";
 import LoginPage from "./pages/LoginPage.jsx";
 import UserPage from "./pages/UserPage.jsx";
 import AdminPage from "./pages/AdminPage.jsx";
@@ -16,6 +18,7 @@ import "./styles/shop-pages.css";
 import "./styles/shop-integrations.css";
 
 function routeFor(hash) {
+  if (idFromProductRoute(hash) !== null) return "product";
   if (hash === "#/profile") return "profile";
   if (hash === "#/admin" || hash === "#/monitoring") return "dashboard";
   if (hash === "#/chat" || hash === "#/chat?focus=1" || hash === "#/login" || hash.startsWith("#/login?")) return "chat";
@@ -28,7 +31,7 @@ function afterLogin(hash) {
   if (hash.startsWith("#/login?")) {
     const next = new URLSearchParams(hash.slice(hash.indexOf("?") + 1)).get("next") || "";
     if (["#/", "#/wishlist", "#/cart", "#/profile", "#/orders", "#/chat", "#/chat?focus=1"].includes(next) ||
-        /^#\/orders\/[A-Za-z0-9_-]{1,80}$/.test(next)) return next;
+        /^#\/orders\/[A-Za-z0-9_-]{1,80}$/.test(next) || idFromProductRoute(next) !== null) return next;
   }
   return (hash === "#/chat?focus=1" || ["profile", "wishlist", "cart", "orders"].includes(routeFor(hash))) ? hash : "#/chat";
 }
@@ -86,6 +89,24 @@ function App() {
     }
   },[]);
   const page = routeFor(hash);
+  const visitedCatalog = useRef(false);
+  const previousPage = useRef(null);
+  const currentProductId = idFromProductRoute(hash);
+  if (page === "products") visitedCatalog.current = true;
+  useLayoutEffect(() => {
+    const prev = previousPage.current;
+    previousPage.current = page;
+    if (prev === "product" && page === "products") {
+      const returnTo = takeCatalogReturn();
+      if (returnTo) {
+        const frame = requestAnimationFrame(() => {
+          document.querySelector('[data-product-link="' + Number(returnTo.id) + '"]')?.focus({preventScroll:true});
+          window.scrollTo({top:returnTo.top, behavior:"instant"});
+        });
+        return () => cancelAnimationFrame(frame);
+      }
+    } else if (page !== "product" && page !== "products") takeCatalogReturn();
+  }, [page]);
   const isShop = ["wishlist", "cart", "orders"].includes(page);
   let next = afterLogin(hash);
   if (hash === "#/login?failed=1" || hash === "#/login?finish=1") {
@@ -105,13 +126,16 @@ function App() {
     return () => { active = false; };
   }, [page, admin]);
   return <ShopProvider key={user?.sub || "guest"} user={user}>
-    <AppHeader active={page} user={user} admin={admin} onLogout={logout} checkingSession={checkingSession || sessionProblem}
+    <AppHeader active={page==="product" ? "products" : page} user={user} admin={admin} onLogout={logout} checkingSession={checkingSession || sessionProblem}
       loginHref={"#/login?next=" + encodeURIComponent(hash || "#/")} />
     {logoutProblem && <div className="page" role="alert">{t("Could not sign out. Your session is still active.", "تعذّر تسجيل الخروج. الجلسة لسه شغّالة.")}
       <button type="button" className="secondary" onClick={logout}>{t("Try again","حاول تاني")}</button></div>}
     {sessionProblem && page === "products" && <div className="page" role="alert">{t("Could not load your account.", "تعذّر تحميل الحساب.")}
       <button type="button" className="secondary" onClick={loadSession}>{t("Try again","حاول تاني")}</button></div>}
-    {page==="dashboard" ? <AdminPage onAdminChange={setAdmin} /> : page==="products" ? <IndexPage /> :
+    {(page === "products" || (page === "product" && visitedCatalog.current)) &&
+      <div hidden={page !== "products"} inert={page !== "products" ? "" : undefined}><IndexPage /></div>}
+    {page==="dashboard" ? <AdminPage onAdminChange={setAdmin} /> : page==="products" ? null :
+      page==="product" ? <ProductPage key={currentProductId} id={currentProductId} /> :
       checkingSession ? <p className="loading-page" role="status">{t("Loading…","جاري التحميل…")}</p> :
       sessionProblem ? <main className="page"><p className="error" role="alert">{t("Could not load your account.","تعذّر تحميل الحساب.")}</p>
         <button type="button" className="secondary" onClick={loadSession}>{t("Try again","جرّب تاني")}</button></main> :
