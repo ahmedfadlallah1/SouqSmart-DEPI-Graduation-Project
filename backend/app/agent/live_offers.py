@@ -185,13 +185,21 @@ def _text(value, length=100):
     return " ".join(value.split())[:length] if isinstance(value, str) else ""
 
 
-def _offer(row, fingerprint, product, request, now):
+def _offer(row, fingerprint, product, request, now, *, scoped_product_id=None):
     listing = row.get("listing") if isinstance(row.get("listing"), dict) else row
     listing_title = _text(listing.get("listing_title") or listing.get("title") or listing.get("name"), 300)
     gtin = _gtin(product)
     if listing_title and _fingerprint(listing_title, request) != fingerprint:
         return None
-    if not listing_title and (not gtin or gtin != _gtin(listing)):
+    listing_gtin = _gtin(listing)
+    if gtin and listing_gtin and gtin != listing_gtin:
+        return None
+    if scoped_product_id and any(
+        v is not None and v != scoped_product_id
+        for v in (row.get("product_id"), listing.get("product_id"))
+    ):
+        return None
+    if not listing_title and not (gtin and gtin == listing_gtin) and not scoped_product_id:
         return None
     if row.get("in_stock") is not True or str(row.get("currency", "EGP")).upper() != "EGP":
         return None
@@ -246,8 +254,15 @@ def _lookup(client, request, report):
         if str(data.get("currency", "EGP")).upper() != "EGP":
             continue
         # The partner market response uses competitors, not the search results list.
+        # PriceLens's v1 market response groups title-less competitor rows under
+        # its canonical product. Trust the group only when the response itself
+        # confirms the requested ID and exactly the same model/variant.
+        canonical = data.get("product")
+        scoped_id = pid if (isinstance(data.get("competitors"), list)
+                            and isinstance(canonical, dict) and canonical.get("id") == pid
+                            and _fingerprint(_title(canonical), request) == identity) else None
         for row in _list(data, "competitors", "offers", "listings"):
-            offer = _offer(row, identity, product, request, now)
+            offer = _offer(row, identity, product, request, now, scoped_product_id=scoped_id)
             if offer:
                 key = (offer["store"].casefold(), offer["seller"].casefold(), offer["url"])
                 previous = offers.get(key)

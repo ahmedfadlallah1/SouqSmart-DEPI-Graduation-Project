@@ -164,3 +164,34 @@ def test_market_partner_competitors_field_still_requires_listing_evidence(monkey
         result = live_offers._lookup(client, live_offers.model_request("iPhone 13 Pro Max 128GB"), lambda _: None)
     assert result["comparable_stores"] == 1
     assert [(offer["store"], offer["price"]) for offer in result["offers"]] == [("Exact", 12000)]
+
+
+def test_titleless_market_offers_require_exact_canonical_product_scope(monkeypatch):
+    row = _fixture_listing("Scoped", 15000)
+    row.pop("title")
+    row.pop("condition")
+    different_id = {**row, "product_id": "other-id"}
+    stale = _fixture_listing("Stale", 9000, age=25)
+    stale.pop("title")
+    conflicting = _fixture_listing("Other variant", 10000, variant="256GB")
+    for canonical, want_match in (
+        (PRODUCT, True),
+        ({**PRODUCT, "id": "other-id"}, False),
+        ({**PRODUCT, "title": "Apple iPhone 13 Pro Max 256GB"}, False),
+        (None, False),
+    ):
+        def respond(request):
+            if request.url.path.endswith("/search"):
+                return httpx.Response(200, json={"products": [PRODUCT]})
+            return httpx.Response(200, json={"currency": "EGP", "product": canonical,
+                                             "competitors": [row, different_id, stale, conflicting]})
+
+        monkeypatch.setattr(live_offers, "_reserve", lambda: True)
+        with _HTTPX_CLIENT(transport=httpx.MockTransport(respond)) as client:
+            result = live_offers._lookup(client, live_offers.model_request("iPhone 13 Pro Max 128GB"), lambda _: None)
+        assert result["status"] == ("results" if want_match else "empty")
+        if want_match:
+            assert result["ranking"] is None
+            assert [o["store"] for o in result["offers"]] == ["Scoped"]
+            assert result["offers"][0]["condition"] is None
+            assert result["offers"][0]["url"] == row["link"]
