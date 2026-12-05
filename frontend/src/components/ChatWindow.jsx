@@ -1,3 +1,6 @@
+import ChatMessage, { SouqiChatAvatar } from "./ChatMessage.jsx";
+import { chatStages, completedChatStages } from "../chatProgress.mjs";
+import "../styles/chat-progress.css";
 import { useEffect, useRef, useState } from "react";
 import { deleteChatSession, fetchChatHistory, fetchChatSessions, importChatSessions, sendChatMessage, updateChatSession } from "../api.js";
 import { ConversationDialog, ConversationRow } from "./ConversationActions.jsx";
@@ -73,7 +76,7 @@ function MessageText({ value, className }) {
   })}</p>;
 }
 
-export default function ChatWindow({ userId, focusComposer }) {
+export default function ChatWindow({ userId, user, focusComposer }) {
   const { t, ar, issue, date } = usePrefs();
   const newTitle = t("New chat","محادثة جديدة");
   const historyTitle = t("Chat history","سجل المحادثات");
@@ -87,6 +90,9 @@ export default function ChatWindow({ userId, focusComposer }) {
   const [turns, setTurns] = useState([]);
   const [text, setText] = useState(() => new Map(savedDrafts.entries).get(threadId) ?? "");
   const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState("");
+  const [progress, setProgress] = useState([]);
+  const latestStage = progress.at(-1);
   const [loadingHistory, setLoadingHistory] = useState(() => sessions.items.some(item=>item.id===threadId));
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -185,7 +191,7 @@ export default function ChatWindow({ userId, focusComposer }) {
 
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [turns, loading, loadingHistory]);
+  }, [turns, loading, loadingHistory, latestStage]);
 
   useEffect(() => {
     if (!historyOpen) return;
@@ -316,9 +322,13 @@ export default function ChatWindow({ userId, focusComposer }) {
     sending.current = true;
     setError(null);
     setLoading(true);
+    setSubmitted(message);
+    setProgress(["sending"]);
     changeText("");
     try {
-      const answer = await sendChatMessage(threadId, message);
+      const answer = await sendChatMessage(threadId, message, stage => {
+        setProgress(previous=>previous.includes(stage) ? previous : [...previous, stage]);
+      });
       setTurns(old => [...old, { message, answer }]);
       if (unsaved.current === threadId) unsaved.current = null;
       saveDrafts(threadId);
@@ -334,6 +344,8 @@ export default function ChatWindow({ userId, focusComposer }) {
     } finally {
       sending.current = false;
       setLoading(false);
+      setSubmitted("");
+      setProgress([]);
       requestAnimationFrame(() => writer.current?.focus());
     }
   }
@@ -402,9 +414,9 @@ export default function ChatWindow({ userId, focusComposer }) {
         </div>
       </div>
       <div className="chat-basket"><Basket /></div>
-      <div className="messages" ref={feed} aria-label={t("Messages","رسائل المحادثة")} aria-busy={loading || loadingHistory}>
-        {!turns.length && !loadingHistory && !error && <div className="welcome">
-          <div className="welcome-icon"><Icon name="chat" /></div>
+      <div className="messages" ref={feed} aria-label={t("Messages","رسائل المحادثة")} aria-busy={loadingHistory}>
+        {!turns.length && !loading && !loadingHistory && !error && <div className="welcome">
+          <div className="welcome-icon"><SouqiChatAvatar /></div>
           <h3>{t("What are you shopping for?","بتدور على إيه؟")}</h3>
           <p>{t("Ask about a product, compare specs, or set a budget.","اسأل عن منتج، قارن المواصفات، أو حدّد ميزانيتك.")}</p>
           <div className="examples">{examples.map(item =>
@@ -412,8 +424,8 @@ export default function ChatWindow({ userId, focusComposer }) {
         </div>}
         <div className="chat-turns">
           {turns.map(({ message, answer }, index) => <div key={index} className="chat-turn">
-            <div className="bubble user"><MessageText value={message} className="chat-text" /></div>
-            <div className="bubble assistant">
+            <ChatMessage role="user" user={user}><MessageText value={message} className="chat-text" /></ChatMessage>
+            <ChatMessage role="assistant">
               <MessageText value={answer.reply} className="chat-text" />
               {answer.price_sources?.some(source => source.url?.startsWith("https://")) && <ul className="chat-price-sources" aria-label={t("Price sources","مصادر الأسعار")}>
                 {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
@@ -431,12 +443,24 @@ export default function ChatWindow({ userId, focusComposer }) {
               {answer.presentation !== "text" && answer.comparison && <div>
                 <ComparisonTable comparison={answer.comparison} />
               </div>}
-            </div>
+            </ChatMessage>
           </div>)}
+          {loading && submitted && <div className="chat-turn">
+            <ChatMessage role="user" user={user}><MessageText value={submitted} className="chat-text" /></ChatMessage>
+            <ChatMessage role="assistant">
+              <div className="chat-progress">
+                <div className="chat-progress-live" role="status">
+                  <span className="chat-progress-dots" aria-hidden="true"><i /><i /><i /></span>
+                  <span>{latestStage ? t(...chatStages[latestStage]) : t(...chatStages.sending)}</span>
+                </div>
+                {progress.length > 2 && <ol className="chat-progress-past" aria-label={t("Completed steps","الخطوات اللي خلصت")}>
+                  {progress.slice(1,-1).filter(stage => completedChatStages[stage]).slice(-2).map(stage => <li key={stage}>{t(...completedChatStages[stage])}</li>)}
+                </ol>}
+              </div>
+            </ChatMessage>
+          </div>}
         </div>
-        {(loading || loadingHistory) && <p className="thinking" role="status">
-          {loadingHistory ? t("Loading chat…","جاري تحميل المحادثة…") : t("Preparing a reply…","ثواني بنجهّز الرد…")}
-        </p>}
+        {loadingHistory && <p className="thinking" role="status">{t("Loading chat…","جاري تحميل المحادثة…")}</p>}
         {error && <div role="alert"><p className="error" dir="auto">{issue(error.message)}</p>
           {error.history && <button type="button" className="secondary" onClick={() => {
             setError(null);

@@ -1,0 +1,20 @@
+.chat-progress {
+  max-inline-size: 100%;
+  inline-size: fit-content;
+  border: 1px solid var(--stroke);
+  border-radius: .85rem;
+  padding: .65rem .85rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .88rem;
+}
+.chat-progress-live { display:flex; gap:.55rem; align-items:center; line-height:1.5; }
+.chat-progress-dots { display:flex; align-items:center; flex:0 0 auto; gap:.2rem; }
+.chat-progress-dots i { inline-size:.28rem; block-size:.28rem; border-radius:50%; background:currentColor; animation:chat-progress-pulse 1s ease-in-out infinite alternate; }
+.chat-progress-dots i:nth-child(2) { animation-delay:.14s; }
+.chat-progress-dots i:nth-child(3) { animation-delay:.28s; }
+.chat-progress-past { margin:.45rem 0 0; padding:0; list-style:none; font-size:.78rem; }
+.chat-progress-past li { display:flex; align-items:baseline; column-gap:.4rem; }
+.chat-progress-past li::before { content:"✓"; }
+@keyframes chat-progress-pulse { from { opacity:.35; transform:translateY(0); } to {opacity:1; transform:translateY(-.15rem);} }
+@media (prefers-reduced-motion:reduce) { .chat-progress-dots i { animation:none; } }

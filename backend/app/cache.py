@@ -37,7 +37,7 @@ def make_cache_key(message):
     except DatabaseError as error:
         logger.warning("Could not read the catalog revision; skipping the chat cache: %s", error)
         return None
-    return f"souqsmart:chat:v7:{revision}:{digest}" if revision else None
+    return f"souqsmart:chat:v8:{revision}:{digest}" if revision else None
 
 
 def get_cached(key):

@@ -1,7 +1,11 @@
+import asyncio
+import json
 import logging
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.agent.agent import answer_message
@@ -119,6 +123,59 @@ def chat_history(session_id: str, response: Response, user=Depends(current_user)
 
 @router.post("/chat")
 def chat(request: ChatRequest, user=Depends(current_user)):
+    return _answer(request, user)
+
+
+@router.post("/chat/stream")
+async def chat_stream(request: ChatRequest, user=Depends(current_user)):
+    if not request.message.strip():
+        raise HTTPException(status_code=400, detail="The message must not be empty.")
+
+    async def events():
+        loop = asyncio.get_running_loop()
+        queue = asyncio.Queue()
+
+        def run():
+            reported = set()
+            def progress(stage):
+                # Operational events only: no prompts, replies, credentials, or model reasoning.
+                if stage not in reported:
+                    reported.add(stage)
+                    loop.call_soon_threadsafe(queue.put_nowait, {"type": "progress", "stage": stage})
+
+            try:
+                answer = _answer(request, user, progress)
+                end = {"type": "answer", "answer": answer}
+            except HTTPException as error:
+                end = {"type": "error", "detail": error.detail}
+            except Exception:
+                logger.exception("Chat streaming failed")
+                end = {"type": "error", "detail": "Something went wrong. Please try again."}
+            loop.call_soon_threadsafe(queue.put_nowait, end)
+
+        worker = asyncio.create_task(run_in_threadpool(run))
+        try:
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=12)
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+                    continue
+                yield "data: " + json.dumps(event, ensure_ascii=False) + "\n\n"
+                if event["type"] != "progress":
+                    break
+        finally:
+            # The existing atomic history write may already be in flight. Never
+            # re-send the same turn after a disconnected or interrupted stream.
+            worker.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={
+        "Cache-Control": "private, no-store, no-transform",
+        "X-Accel-Buffering": "no",
+    })
+
+
+def _answer(request, user, progress=None):
     start_time = time.perf_counter()
     message = request.message.strip()
     if not message:
@@ -128,7 +185,10 @@ def chat(request: ChatRequest, user=Depends(current_user)):
         try:
             key = scoped_session(user, request.session_id)
             sessions.assert_active(key)
-            result, came_from_cache = answer_message(key, message, owner=(user["sub"], request.session_id))
+            options = {"owner": (user["sub"], request.session_id)}
+            if progress:
+                options["progress"] = progress
+            result, came_from_cache = answer_message(key, message, **options)
         except sessions.DeletedChatSession:
             raise HTTPException(status_code=404, detail="Conversation was deleted.")
         except LLMNotConfiguredError:

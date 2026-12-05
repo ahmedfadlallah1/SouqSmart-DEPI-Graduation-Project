@@ -4,7 +4,7 @@
 #                       -> (other)     -> END        (greetings, or a question for the user)
 
 import copy
-from typing import TypedDict
+from typing import Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
@@ -34,6 +34,7 @@ class AgentState(TypedDict, total=False):
     search_message: str
     catalog_last_updated: str | None
     price_sources: list
+    progress: Callable[[str], None]
 
 
 def choose_next_step(state):
@@ -72,12 +73,13 @@ def get_graph():
     return _graph
 
 
-def run_agent(session_id, message, *, owner=None):
+def run_agent(session_id, message, *, owner=None, progress=None):
     """Run the workflow for one message and remember the conversation."""
     session = get_session(session_id)
 
     final_state = get_graph().invoke({
         "user_message": message,
+        **({"progress": progress} if progress else {}),
         "history": list(session["history"]),
         "product_ids": list(session["product_ids"]),
         "preferences": copy.deepcopy(session["preferences"]), #any changes made by the agent should not affect the saved preferences until the end
@@ -98,14 +100,18 @@ def run_agent(session_id, message, *, owner=None):
     return result
 
 
-def answer_message(session_id, message, *, owner=None):
+def answer_message(session_id, message, *, owner=None, progress=None):
     """Answer a message, using the cache when possible. Returns (result, came_from_cache).
 
     Only the FIRST message of a conversation is cached. Later messages depend on what was
     said before ("make it Samsung only"), so the same text can need a different answer."""
+    if progress:
+        progress("understanding")
     session = get_session(session_id)
-    quote = store_quote(message, session)
+    quote = store_quote(message, session, progress=progress)
     if quote is not None:
+        if progress:
+            progress("reply")
         save_turn(session_id, message, quote, owner=owner)
         return quote, False
 
@@ -114,10 +120,12 @@ def answer_message(session_id, message, *, owner=None):
     if cache_key:
         cached_result = get_cached(cache_key)
         if cached_result:
+            if progress:
+                progress("cached")
             save_turn(session_id, message, cached_result, owner=owner)
             return cached_result, True
 
-    result = run_agent(session_id, message, owner=owner)
+    result = run_agent(session_id, message, owner=owner, progress=progress)
     if cache_key:
         save_cached(cache_key, result)
     return result, False

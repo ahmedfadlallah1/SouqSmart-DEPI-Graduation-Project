@@ -1,6 +1,7 @@
 """Deterministic comparison of recorded offers for one exact catalog variant."""
 import re
 
+from app.agent.model_identity import requested_models
 from app.agent.nodes import DIGITS, _name_spans, _price_amount, localized, normalize_question
 from app.store_offers import offers_for, ranked_offers
 from app.tools.search import search_products
@@ -11,12 +12,16 @@ NETWORK = re.compile(r"\b([45])\s*g\b")
 COMPARE = re.compile(r"(?:قارن|مقارنه)\s+(?:بين\s+)?(?:ال)?(?:سعرين|عرضين|عروض|اسعار\s+المتاجر)|\bcompar(?:e|ison of)\s+(?:the\s+)?(?:two\s+)?(?:offers|store prices|prices from)\b")
 
 
-def store_quote(message, session):
+def store_quote(message, session, *, progress=None):
     normalized = normalize_question(message)
     compare, cheapest = COMPARE.search(normalized), CHEAPEST.search(normalized)
     if not (cheapest or compare):
         return None
+    if progress:
+        progress("catalog")
     catalog = search_products()
+    if requested_models(message, catalog)[0]:
+        return None
     names = {row["name"]: row for row in catalog}
     mentioned = list(dict.fromkeys(name for _, _, name in _name_spans(message, catalog, allow_aliases=False)))
     if len(mentioned) == 1:
@@ -40,6 +45,8 @@ def store_quote(message, session):
     if any(set(metric.findall(requested_variant)) - set(metric.findall(canonical_variant))
            for metric in (CAPACITY, NETWORK)):
         return None
+    if progress:
+        progress("recorded_offers")
     offers = offers_for(product)
     ranked, with_shipping = ranked_offers(offers, unconditional=not compare)
     if len(offers) < 2 or not ranked:

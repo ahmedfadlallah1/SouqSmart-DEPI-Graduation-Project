@@ -212,3 +212,31 @@ def test_failed_requests_are_counted_as_errors(client, monkeypatch):
     body = client.get("/api/v1/analytics").json()
     assert body["error_count"] == 1
     assert body["top_categories"] == []
+
+
+def test_stream_reports_real_stages_and_saves_one_turn_for_missing_model(client, fake_llm):
+    request = {"session_id": "outside-catalog", "message": "تقدر تبحثلي عن ارخص ايفون ١٣ بروماكس"}
+    fake_llm.understanding = {"intent": "recommend", "category": "phones", "brands": ["Apple"]}
+    response = client.post("/api/v1/chat/stream", json=request)
+    assert response.status_code == 200
+    assert response.headers["Content-Type"].startswith("text/event-stream")
+    assert "no-store" in response.headers["Cache-Control"]
+    events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+    assert events[:-1] == [{"type": "progress", "stage": stage} for stage in ("understanding", "catalog")]
+    result = events[-1]["answer"]
+    assert "13 بروماكس" in result["reply"] and "مش مفعّل" in result["reply"]
+    assert "iPhone 16" not in result["reply"]
+    assert result["products"] == [] and result["price_sources"] == []
+    assert len(client.get("/api/v1/chat/outside-catalog").json()["turns"]) == 1
+
+
+def test_stream_requires_session_and_matching_request_shape():
+    client = TestClient(app)
+    assert client.post("/api/v1/chat/stream", json={"session_id":"anon", "message":"test"}).status_code == 401
+
+
+def test_stream_known_model_checks_catalog_and_prepares_answer(client, fake_llm):
+    response = client.post("/api/v1/chat/stream", json={"session_id":"known-exact", "message":"ايفون 15 بكام؟"})
+    events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+    assert [event["stage"] for event in events[:-1]] == ["understanding", "catalog", "comparing", "reply"]
+    assert "iPhone 15" in events[-1]["answer"]["reply"]

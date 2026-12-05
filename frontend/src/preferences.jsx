@@ -16,6 +16,7 @@ const names = {
 };
 
 const errors = [
+  [/response was interrupted/i, "The response was interrupted. Reopen the chat to check whether it was saved.", "الرد اتقطع. افتح المحادثة تاني عشان تتأكد إذا كانت الإجابة اتحفظت."],
   [/wrong admin password/i, "Wrong admin password.", "كلمة مرور المسؤول غير صحيحة."],
   [/cannot reach|network|could not load/i, "Could not reach the service. Try again.", "تعذر الاتصال بالخدمة. حاول تاني."],
   [/session expired|session is invalid/i, "Your session expired. Please sign in again.", "جلسة الدخول انتهت. سجّل الدخول من جديد."],

@@ -1,3 +1,5 @@
+import { readChatStream } from "./chatProgress.mjs";
+
 // Same-origin API calls use the server-managed HttpOnly account cookie.
 const API_URL = import.meta.env.VITE_API_URL || "";
 const BASE = `${API_URL}/api/v1`;
@@ -43,12 +45,31 @@ export function saveProfile(profile) {
   });
 }
 
-export function sendChatMessage(sessionId, message) {
-  return request("/chat", {
+export async function sendChatMessage(sessionId, message, onProgress) {
+  const options = {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ session_id: sessionId, message }),
-  });
+    signal: AbortSignal.timeout(120000),
+  };
+  if (!onProgress || typeof ReadableStream === "undefined") return request("/chat", options);
+  let response;
+  try {
+    response = await fetch(`${BASE}/chat/stream`, {...options, credentials: "include",
+      headers: {...options.headers, Accept: "text/event-stream"},
+    });
+  } catch {
+    throw new Error("Cannot reach the server. Is the backend running?");
+  }
+  // Older backend: a missing route did not process the turn.
+  if (response.status === 404 || response.status === 405) return request("/chat", options);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(typeof error.detail === "string" ? error.detail : "Something went wrong.");
+  }
+  if (!response.body || !response.headers.get("Content-Type")?.includes("text/event-stream"))
+    throw new Error("The response was interrupted. Reopen the chat to check whether it was saved.");
+  return readChatStream(response.body, onProgress);
 }
 
 export function fetchChatHistory(sessionId) {

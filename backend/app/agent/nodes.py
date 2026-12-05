@@ -4,6 +4,7 @@ import re
 from decimal import Decimal
 
 from app.agent import llm
+from app.agent.model_identity import has_explicit_model, requested_models
 from app.agent.prompts import UNDERSTAND_PROMPT
 from app.agent.price_check import catalog_price, find_unknown_prices, focused_price_sources, with_catalog_price
 from app.catalog_offer import is_orderable
@@ -232,6 +233,12 @@ def _focused_plan(message, catalog, saved_ids):
     return plans
 
 
+def report_progress(state, stage):
+    callback = state.get("progress")
+    if callback:
+        callback(stage)
+
+
 def understand_request(state):
     msg = state["user_message"]
     saved = state["preferences"]
@@ -239,8 +246,16 @@ def understand_request(state):
     metric, operation = requested_measure(msg)
     named_comparison = bool(COMPARISON_WORDS.search(msg))
     price_question = bool(metric == "price" or re.search(r"\bhow much\b|بكام|بكم", question))
-    if named_comparison or price_question or TOTAL.search(question) or BUNDLE_BUDGET.search(question) or list(_measures(question)):
+    has_model = has_explicit_model(msg)
+    if has_model or named_comparison or price_question or TOTAL.search(question) or BUNDLE_BUDGET.search(question) or list(_measures(question)):
+        report_progress(state, "catalog")
         catalog = search_products()
+        missing, exact = requested_models(msg, catalog) if has_model else ([], [])
+        if missing:
+            models = "، ".join(missing) if ar(msg) else ", ".join(missing)
+            return {"intent": "other", "presentation": "text", "preferences": saved, "reply": localized(
+                msg, f"I couldn't find an exact match for {models} in the catalog. Live web and retailer search is not enabled, so I can't verify a current price.",
+                f"ملقتش «{models}» بنفس النسخة في الكتالوج. البحث المباشر على الويب وفي المتاجر مش مفعّل حاليًا، فمقدرش أأكد سعره دلوقتي.")}
         plans = _focused_plan(msg, catalog, state.get("product_ids", []))
         if plans:
             product_names = list(dict.fromkeys(name for plan in plans for name in plan["names"]))
@@ -259,6 +274,13 @@ def understand_request(state):
             return {"intent": "compare", "preferences": saved, "metric": "price", "operation": "list",
                     "product_names": [spans[0][2]]}
 
+        if price_question and len(exact) == 1 and not named_comparison:
+            return {"intent": "compare", "preferences": saved, "metric": "price", "operation": "list",
+                    "product_names": [exact[0]["name"]]}
+        if price_question and len(exact) > 1 and not named_comparison and not spans:
+            names = ", ".join(dict.fromkeys(row["name"] for row in exact))
+            return {"intent": "other", "preferences": saved, "reply": localized(
+                msg, f"Which exact version do you mean? {names}", f"تقصد أنهي نسخة بالضبط؟ {names}")}
     # A purchase question about a previous set is not an informational
     # comparison, even if it asks for the lowest listed price.
     if state.get("product_ids") and REFERENCES.search(question) and PURCHASE.search(question):
@@ -289,12 +311,13 @@ def understand_request(state):
     result = clean_understanding(data)
     prefs = result["preferences"]
     intent = result["intent"]
+    asks_for_alternative = bool(re.search(
+        r"\b(?:alternatives?|instead of|similar|under|below|budget)\b|بديل|زيه|اقل من|تحت|ميزاني", question))
+    if price_question and not named_comparison and not asks_for_alternative and len(result["product_names"]) == 1:
+        # An explicit model price is a catalog lookup, never a broad equivalent recommendation.
+        result.update(intent="compare", preferences=saved, metric="price", operation="list")
+        return result
     if intent == "other":
-        if price_question and len(result["product_names"]) == 1:
-            # The parser may identify a less exact model spelling. Resolve it
-            # through the catalog rather than passing along a model-written price.
-            result.update(intent="compare", preferences=saved, metric="price", operation="list")
-            return result
         if price_question and find_unknown_prices(result["reply"], ()):
             result["reply"] = localized(msg, "I don't have a verified catalog price for that. Live retailer search is not enabled. Which exact model do you mean?",
                                        "مفيش عندي سعر موثّق في الكتالوج. البحث المباشر في المتاجر مش مفعّل حاليًا. تقصد أنهي موديل بالضبط؟")
@@ -333,6 +356,7 @@ def understand_request(state):
 
 
 def search_catalog(state):
+    report_progress(state, "catalog")
     p, msg = state["preferences"], state["user_message"]
     price_extreme = state.get("metric") == "price" and state.get("operation") in ("min", "max")
     if price_extreme:
@@ -370,6 +394,7 @@ def resolve_name(name):
 
 
 def compare_named_products(state):
+    report_progress(state, "comparing")
     if state.get("focused_queries"):
         saved_ids = state.get("product_ids", [])
         names = state["product_names"]
@@ -601,6 +626,7 @@ def _render_focused_queries(state):
 
 
 def write_answer(state):
+    report_progress(state, "reply")
     """Never ask a model to associate amounts with products. Render the catalog rows directly."""
     products, msg = state["products"], state["user_message"]
     note = state["search_message"]
