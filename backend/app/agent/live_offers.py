@@ -1,14 +1,17 @@
 """Opt-in, typed read-only market lookup. Never scrape search results or trust generated prices."""
 import json
+import logging
 import os
 import re
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from urllib.parse import quote, urlencode, urlsplit
+from uuid import uuid4
 
 import httpx
 
@@ -39,6 +42,39 @@ _DISCOVERY_SECONDS = 7
 _MAX_CANDIDATES = 3
 _RETRYABLE_HTTP = {408, 500, 502, 503, 504}
 _RETRY_CHECK = (httpx.HTTPStatusError, httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
+_LOG = logging.getLogger(__name__)
+_DIAGNOSTICS = ContextVar("pricelens_diagnostics", default=None)
+
+
+class _LocalQuota(TimeoutError):
+    pass
+
+
+def _count(key, number=1):
+    counters = _DIAGNOSTICS.get()
+    if counters is not None:
+        counters[key] += number
+
+
+def _failure(error):
+    if isinstance(error, _LocalQuota):
+        return "local_quota"
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+        return "timeout"
+    if isinstance(error, httpx.HTTPStatusError):
+        code = error.response.status_code
+        if code in (401, 403):
+            return "authorization"
+        if code == 402:
+            return "entitlement"
+        if code == 429:
+            return "provider_quota"
+        if code in (408, 504):
+            return "timeout"
+        return "provider_http_error"
+    if isinstance(error, ValueError):
+        return "malformed_response"
+    return "transport_error"
 
 
 @dataclass(frozen=True)
@@ -113,14 +149,19 @@ def _reserve():
 
 
 def _fetch(client, path, deadline, params=None):
-    if deadline - time.monotonic() < .1 or not _reserve():
+    if deadline - time.monotonic() < .1:
         raise TimeoutError("Market lookup budget exhausted")
+    if not _reserve():
+        raise _LocalQuota("Market lookup quota exhausted")
     cap = max(.1, min(5.0, deadline - time.monotonic()))
     with client.stream("GET", BASE + path, params=params, timeout=cap) as response:
+        _count(f"http_{'search' if path == '/search' else 'market'}_{response.status_code}")
         response.raise_for_status()
         body = bytearray()
         for chunk in response.iter_bytes():
-            if len(body) + len(chunk) > 400_000 or time.monotonic() > deadline:
+            if time.monotonic() > deadline:
+                raise TimeoutError("Market response timed out")
+            if len(body) + len(chunk) > 400_000:
                 raise ValueError("Market response exceeded limits")
             body.extend(chunk)
         parsed = json.loads(body)
@@ -164,7 +205,11 @@ def _fetch_with_retry(client, path, deadline, params, retry):
 def _list(data, *keys):
     for key in (*keys, "rows"):
         if isinstance(data.get(key), list):
-            return [row for row in data[key][:60] if isinstance(row, dict)]
+            source = data[key][:60]
+            rows = [row for row in source if isinstance(row, dict)]
+            if source and not rows:
+                raise ValueError("Unexpected market list rows")
+            return rows
     raise ValueError("Unexpected market list")
 
 
@@ -226,35 +271,45 @@ def _offer(row, fingerprint, product, request, now, *, scoped_product_id=None):
     listing_title = _text(listing.get("listing_title") or listing.get("title") or listing.get("name"), 300)
     gtin = _gtin(product)
     if listing_title and _fingerprint(listing_title, request) != fingerprint:
+        _count("listing_variant_mismatch")
         return None
     listing_gtin = _gtin(listing)
     if gtin and listing_gtin and gtin != listing_gtin:
+        _count("listing_variant_mismatch")
         return None
     if scoped_product_id and any(
         v is not None and v != scoped_product_id
         for v in (row.get("product_id"), listing.get("product_id"))
     ):
+        _count("listing_variant_mismatch")
         return None
     if not listing_title and not (gtin and gtin == listing_gtin) and not scoped_product_id:
+        _count("listing_identity_unknown")
         return None
     if row.get("in_stock") is not True or str(row.get("currency", "EGP")).upper() != "EGP":
+        _count("listing_stock_or_currency")
         return None
     checked = row.get("last_seen")
     if not isinstance(checked, str):
+        _count("listing_timestamp")
         return None
     try:
         moment = datetime.fromisoformat(checked.replace("Z", "+00:00"))
         if moment.tzinfo is None or not now - FRESHNESS <= moment <= now + timedelta(minutes=2):
+            _count("listing_timestamp")
             return None
     except ValueError:
+        _count("listing_timestamp")
         return None
     price = _money(row.get("price"))
     url = _ship_url(row.get("link"))
     retailer = _text(row.get("retailer") or row.get("store"))
     if price is None or not url or not retailer or _FOREIGN_STORES.search(retailer):
+        _count("listing_price_link_or_store")
         return None
     raw_condition = _normalized(_text(row.get("condition") or listing.get("condition")))
     if raw_condition in ("used", "refurbished", "renewed", "open box", "مستعمل", "مجدد"):
+        _count("listing_condition")
         return None
     condition = "new" if raw_condition in ("new", "newcondition", "جديد") else None
     terms = _text(row.get("terms") or row.get("price_condition"), 160)
@@ -272,12 +327,19 @@ def _lookup(client, request, report):
     result = _fetch_with_retry(client, "/search", min(deadline, time.monotonic() + _DISCOVERY_SECONDS),
                                {"q": request.query, "limit": 15}, retry)
     candidates = {}
-    for row in _list(result, "results", "products", "items"):
+    rows = _list(result, "results", "products", "items")
+    _count("search_rows", len(rows))
+    for row in rows:
         candidate = row.get("product") if isinstance(row.get("product"), dict) else row
         identity = _fingerprint(_title(candidate), request)
         pid = candidate.get("id")
         if identity and isinstance(pid, str) and _ID.fullmatch(pid):
             candidates[pid] = (identity, candidate)
+        elif not identity:
+            _count("search_variant_mismatch")
+        else:
+            _count("search_invalid_id")
+    _count("matched_candidates", len(candidates))
     variants = set(identity for identity, _ in candidates.values())
     if len(variants) > 1:
         return {"status": "ambiguous", "variants": sorted({" · ".join(x for x in (
@@ -289,9 +351,12 @@ def _lookup(client, request, report):
     offers = {}
     batch = list(candidates.items())[:_MAX_CANDIDATES]
     incomplete = len(candidates) > len(batch)
+    if incomplete:
+        _count("candidate_cap")
     for i, (pid, (identity, product)) in enumerate(batch):
         delay = deadline - time.monotonic()
         if delay < .1:
+            _count("failure_timeout")
             incomplete = True
             break
         # Reserve time for remaining duplicate exact IDs, so an unresponsive
@@ -301,13 +366,17 @@ def _lookup(client, request, report):
             data = _fetch_with_retry(client, f"/products/{quote(pid, safe='')}/market",
                                      candidate_deadline, {"days": 1}, retry)
             if str(data.get("currency", "EGP")).upper() != "EGP":
+                _count("market_currency")
                 continue
             listings = _list(data, "competitors", "offers", "listings")
         except (httpx.HTTPError, TimeoutError, ValueError) as error:
+            _count("failure_" + _failure(error))
             incomplete = True
             if _provider_wide(error):
                 break
             continue
+        _count("markets_completed")
+        _count("listing_rows", len(listings))
         # The partner market response uses competitors, not the search results list.
         # PriceLens's v1 market response groups title-less competitor rows under
         # its canonical product. Trust the group only when the response itself
@@ -326,6 +395,8 @@ def _lookup(client, request, report):
                     offers[key] = offer
     if not offers:
         return {"status": "unavailable" if incomplete else "empty"}
+    _count("accepted_offers", len(offers))
+    _count("accepted_stores", len({o["store"].casefold() for o in offers.values()}))
     comparable = [o for o in offers.values() if o["condition"] == "new" and not o["conditional"]]
     separate = [o for o in offers.values() if o not in comparable]
     all_shipping = bool(comparable) and all(o["shipping"] is not None for o in comparable)
@@ -342,20 +413,56 @@ def _lookup(client, request, report):
             "comparable_stores": count, **({"partial": True} if incomplete else {})}
 
 
+def _reason(status, counters):
+    if status == "unavailable":
+        for reason in ("authorization", "entitlement", "provider_quota", "local_quota", "timeout",
+                       "malformed_response", "provider_http_error", "transport_error"):
+            if counters["failure_" + reason]:
+                return reason
+        return "incomplete_verification"
+    if status == "empty":
+        if not counters["search_rows"]:
+            return "zero_search_results"
+        if not counters["matched_candidates"]:
+            return "search_variant_mismatch" if not counters["search_invalid_id"] else "invalid_candidate_identity"
+        if counters["listing_rows"]:
+            return ("listing_variant_mismatch"
+                    if counters["listing_variant_mismatch"] == counters["listing_rows"] else "listings_rejected")
+        if counters["market_currency"]:
+            return "market_currency"
+        return "zero_market_listings"
+    if status == "results":
+        return "multiple_offers" if counters["accepted_offers"] > 1 else "single_offer"
+    return status
+
+
 def search_live_offers(request, progress=None):
     # Model identifiers and options only. Never forward full prompts, user IDs,
     # addresses or chat history. No network call when unlicensed or unconfigured.
     report = progress or (lambda _: None)
-    if not configured():
-        result = {"status": "disabled"}
-    else:
-        try:
+    lookup_id = uuid4().hex
+    counters = Counter()
+    token = _DIAGNOSTICS.set(counters)
+    started = time.monotonic()
+    try:
+        if not configured():
+            result = {"status": "disabled"}
+        else:
             with httpx.Client(follow_redirects=False,
                               headers={"Authorization": "Bearer " + os.environ["SOUQSMART_PRICELENS_API_KEY"].strip(),
                                        "Accept": "application/json"}) as client:
                 result = _lookup(client, request, report)
-        except (httpx.HTTPError, ValueError, TimeoutError):
-            # Do not expose the key, request URL, provider response or stack trace.
-            result = {"status": "unavailable"}
+    except (httpx.HTTPError, ValueError, TimeoutError) as error:
+        _count("failure_" + _failure(error))
+        result = {"status": "unavailable"}
+    finally:
+        _DIAGNOSTICS.reset(token)
+    reason = _reason(result["status"], counters)
+    # Only a random correlation ID, enumerated codes and counts. Never log the
+    # query, headers, URL, provider response, or exception string.
+    _LOG.info("pricelens_lookup id=%s status=%s reason=%s duration_ms=%d counts=%s",
+              lookup_id, result["status"], reason, (time.monotonic() - started) * 1000,
+              dict(sorted(counters.items())))
     manual = "https://www.google.com/search?" + urlencode({"q": request.query + " Egypt"})
-    return {"model": request.title, "manual_url": manual, **result}
+    return {"model": request.title, "manual_url": manual, "lookup_id": lookup_id,
+            "reason": reason, **result}

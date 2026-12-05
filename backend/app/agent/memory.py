@@ -26,8 +26,8 @@ def get_session(session_id):
 
 
 def visible_answer(result):
-    if "market_follow_up" in result:
-        result = {key: value for key, value in result.items() if key != "market_follow_up"}
+    if "market_follow_up" in result or "market_targets" in result:
+        result = {key: value for key, value in result.items() if key not in {"market_follow_up", "market_targets"}}
     if result.get("presentation") == "text":
         return {**result, "products": [], "comparison": None}
     return result
@@ -41,13 +41,16 @@ def save_turn(session_id, user_message, result, *, owner=None, preserve_product_
         if result.get("market_follow_up"):
             # Do not turn ephemeral market conversation details into durable data.
             rtl = any("\u0600" <= ch <= "\u06ff" for ch in user_message)
-            saved_answer = {**saved_answer, "market_follow_up": True, "reply": (
+            saved_answer = {**saved_answer, "market_follow_up": True,
+                            "market_targets": result.get("market_targets", []), "reply": (
                 "تفاصيل العرض الخارجي السابق مش محفوظة هنا. اسأل تاني عشان تراجعه."
                 if rtl else "Earlier external offer details aren't saved here. Ask again to check them."
             )}
         def expire(search):
             if search.get("status") == "results":
-                return {"status": "expired", "model": search["model"]}
+                return {"status": "expired", "model": search["model"],
+                        "target": search.get("target") or " · ".join(
+                            p for p in (search.get("model"), search.get("variant")) if p)}
             return search
         if result.get("external_search"):
             saved_answer["external_search"] = expire(result["external_search"])

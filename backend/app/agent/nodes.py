@@ -1,5 +1,6 @@
 """Request parsing, catalog selection and deterministic answers."""
 import json
+import operator
 import re
 from decimal import Decimal
 
@@ -44,7 +45,7 @@ METRICS = {
     "camera": re.compile(r"\bcamera\b|كاميرا"),
     "price": re.compile(r"\b(pric\w*|costs?)\b|(?:ال)?اسعار|(?:ال)?سعر\w*|تكلف[هة]"),
 }
-PRICE_LOW = re.compile(r"\b(cheapest|least expensive|most affordable|lower cost)\b|ارخص|اوفر")
+PRICE_LOW = re.compile(r"\b(cheap(?:er|est)|least expensive|most affordable|lower cost)\b|ارخص|اوفر")
 PRICE_HIGH = re.compile(r"\b(priciest|(?:most|more) expensive|higher cost)\b|اغل[ىي]")
 LOW = re.compile(r"\b(small(?:er|est)|low(?:er|est)|least|short(?:er|est)|less|minimum)\b|اقل|اصغر|اقصر|اضعف")
 HIGH = re.compile(r"\b(big(?:ger|gest)|larg(?:er|est)|high(?:er|est)|long(?:er|est)|most|maximum|best)\b|اكبر|اعل[ىي]|اكثر|اطول|اقو[ىي]")
@@ -141,7 +142,13 @@ def _name_spans(message, catalog, *, allow_aliases=True):
         for row in catalog:
             prefix = row["brand"] + " "
             if row["name"].lower().startswith(prefix.lower()):
-                aliases.setdefault(row["name"][len(prefix):].lower(), []).append(row["name"])
+                label = row["name"][len(prefix):].lower()
+                aliases.setdefault(label, []).append(row["name"])
+                # Product-line words are often omitted ("Anker Q30", "HP 15-fd0531nia").
+                # Only shorten an alphanumeric model code and only when it stays unique.
+                parts = label.split()
+                if len(parts) > 1 and re.fullmatch(r"(?=.*[a-z])(?=.*\d)[a-z\d-]{3,}", parts[-1]):
+                    aliases.setdefault(prefix.lower() + parts[-1], []).append(row["name"])
         names.update({a: values[0] for a, values in aliases.items() if len(values) == 1 and a not in names})
     spans = []
     for phrase, name in sorted(names.items(), key=lambda pair: -len(pair[0])):
@@ -244,21 +251,48 @@ def report_progress(state, stage):
         callback(stage)
 
 
-def external_lookup_answer(state, request, catalog_matches=()):
-    msg = state["user_message"]
-    result = live_offers.search_live_offers(request, state.get("progress"))
-    status = result["status"]
-    english, arabic = {
-        "disabled": (f"I couldn't find a matching offer for {request.title} in the catalog. Live web search is not enabled, so I can't verify a current price.",
-                     f"ملقتش عرض مطابق لـ «{request.title}» في الكتالوج. البحث الخارجي مش مفعّل، فمقدرش أأكد سعر حالي."),
-        "unavailable": ("The external price source didn't respond. No current price was verified. Try again later, or search manually.",
-                        "مصدر الأسعار الخارجي مردّش. مفيش سعر حالي اتأكد. جرّب تاني بعد شوية أو ابحث يدويًا."),
-        "ambiguous": ("I found more than one version. Which exact version do you want to compare?",
-                      "لقيت أكتر من نسخة. اختار النسخة اللي تقصدها عشان ما نقارنش نسخ مختلفة."),
-        "empty": ("I checked the external price source but didn't find an in-stock offer that matched the exact model and version with a recent price.",
-                  "راجعت مصدر الأسعار الخارجي، بس ملقتش عرض متاح بنفس الموديل والنسخة وسعره متراجع قريب."),
+# A model named in a prohibition is not another requested product.
+_NO_SUBSTITUTES = re.compile(
+    r"(?:و?(?:لو|اذا)\s+(?:مش|غير)\s+(?:موجود|متاح)\s*[,،]?\s*)?"
+    r"(?<!\w)(?:(?:ما\s*(?:تقترح|تقول|تعرض|ترشح|تجيب|تديني)ش|"
+    r"لا\s+(?:تقترح|تعرض|ترشح))\b|"
+    r"(?:من غير|بدون)\s+(?:اي\s+)?(?:بديل|بدائل|موديل\s+(?:تاني|اخر))|"
+    r"(?:no|without)\s+(?:any\s+)?(?:alternatives?|substitutes?)|"
+    r"(?:don't|do not|never)\s+(?:suggest|show|offer|recommend|substitute)\b)", re.I
+)
+
+
+def market_status_text(status, reason=None):
+    if status == "unavailable":
+        if reason in {"provider_quota", "local_quota"}:
+            return ("Store search temporarily reached its request limit; no current price was verified.",
+                    "بحث المتاجر وصل لحد الطلبات مؤقتًا. مفيش سعر حالي اتأكد.")
+        return ("The external price source couldn't be checked right now; no current price was verified.",
+                "اتعذّر فحص مصدر الأسعار الخارجي دلوقتي، ومفيش سعر حالي اتأكد.")
+    if status == "empty":
+        return ("I checked the sources but found no verified offer for this exact version.",
+                "فحصت المصادر، لكن ملقتش عرض مؤكد للنسخة دي.")
+    return {
+        "disabled": ("Live store search is not enabled; I can't verify a current price.",
+                     "بحث المتاجر مش مفعّل، فمقدرش أأكد سعر حالي."),
+        "ambiguous": ("I found more than one version. Which exact version do you want?",
+                      "لقيت أكتر من نسخة. اختار النسخة اللي تقصدها."),
         "results": ("I found offers for this exact version.", "لقيت عروض لنفس النسخة."),
     }[status]
+
+
+def _with_target(result, request):
+    return {**result, "target": request.query}
+
+
+def external_lookup_answer(state, request, catalog_matches=()):
+    msg = state["user_message"]
+    result = _with_target(live_offers.search_live_offers(request, state.get("progress")), request)
+    status = result["status"]
+    english, arabic = market_status_text(status, result.get("reason"))
+    if status != "results":
+        english = f"{request.query} — {english}"
+        arabic = f"{request.query} — {arabic}"
     if status == "results" and len(result.get("offers", [])) == 1:
         english, arabic = "I found one offer for this exact version.", "لقيت عرض واحد لنفس النسخة."
     if result.get("partial"):
@@ -377,19 +411,20 @@ def mixed_price_answer(state, catalog, targets):
                                                  "اسأل عن الموديل ده لوحده عشان أراجعه في المتاجر."))
                 continue
             calls += 1
-            result = live_offers.search_live_offers(request, state.get("progress"))
+            result = _with_target(live_offers.search_live_offers(request, state.get("progress")), request)
             searches.append(result)
             status = result["status"]
             if status == "results":
-                detail = loc("Exact-version store offers below.", "عروض المتاجر لنفس النسخة تحت.")
+                detail = (loc("One exact-version store offer below.", "عرض متجر واحد لنفس النسخة تحت.")
+                          if len(result.get("offers", [])) == 1 else loc("Exact-version store offers below.", "عروض المتاجر لنفس النسخة تحت."))
             elif status == "ambiguous":
                 detail = loc("Choose the exact version below.", "اختار النسخة اللي تقصدها من تحت.")
             elif status == "unavailable":
-                detail = loc("Store search didn't respond; no price verified.", "مصدر المتاجر مردّش، ومفيش سعر اتأكد.")
+                detail = loc(*market_status_text(status, result.get("reason")))
             elif status == "disabled":
                 detail = loc("Store search isn't available right now.", "بحث المتاجر مش متاح دلوقتي.")
             else:
-                detail = loc("No matching, recently checked in-stock offer.", "ملقتش عرض متاح لنفس النسخة بسعر متراجع قريب.")
+                detail = loc(*market_status_text(status, result.get("reason")))
             lines.append(f"{label} · {detail}")
     metric, operation = requested_measure(msg)
     if searches and (operation != "list" or TOTAL.search(normalize_question(msg)) or BUNDLE_BUDGET.search(normalize_question(msg))):
@@ -411,6 +446,194 @@ WINNER_REF = re.compile(r"(?:ال)?(?:ارخص|اوفر) (?:ده|دا|واحد|�
 BRAND_ALIASES = {"samsung": ("سامسونج", "سامسونغ"), "apple": ("ابل", "آبل"), "xiaomi": ("شاومي",),
                  "lenovo": ("لينوفو",), "hp": ("اتش بي",), "dell": ("ديل",), "asus": ("اسوس",),
                  "oppo": ("اوبو",), "realme": ("ريلمي",), "anker": ("انكر",), "sony": ("سوني",)}
+
+_SCOPED_CATALOG = re.compile(r"من\s+(?:نفس\s+)?(?:اللي|(?:ال)?(?:تلات|ثلاث|اتنين|اربعه)|"
+                             r"(?:ال)?(?:موبايل|لابتوب|سماع)\w*ين)|\b(?:from|among|of)\s+(?:the\s+)?(?:same\s+)?(?:two|three|four|them|those|these)\b")
+_CATALOG_PICK = re.compile(r"عايز|عاوز|اختار|اختاري|رشح|هات|اقترح|ينفع|\b(?:pick|recommend|choose|suggest|want|need|show|give)\b")
+_OTHER_ITEM = re.compile(r"(?:ال)?(?:تاني|ثاني)(?:ه|ة|ين)?\b|\bthe other(?: one)?\b|\bthe second(?: one| product)?\b")
+_BUDGET_FIT = re.compile(r"داخل|خارج|يناسب|يكفي|اقدر اشتري|\b(?:fit|fits|within|afford|under|over)\b")
+_AMOUNT_PART = r"(?:(?:egp|le|جنيه)\s*)?(\d+(?:[,\s]\d{3})*(?:\.\d+)?)\s*(k\b|(?:ا?لاف|الف)\b)?"
+_STRICT_CAP = re.compile(r"(?:\b(?:under|below|less than)\b|(?<!\w)(?:تحت|اقل من|اقل مِن)(?!\w))\s*" + _AMOUNT_PART)
+_INCLUSIVE_CAP = re.compile(
+    r"(?:\b(?:up to|at most|no more than|not more than|maximum(?: of)?|cap(?: of)?|budget(?: is| of| to| at| now)?|within)\b"
+    r"|(?:ب?حد\s*اقص[ىي]|(?:ب?سقف|لحد|حدود)(?!\w)|(?:ال)?ميزاني[هة](?:\s+دلوقتي)?|ميزانيتي|معايا))"
+    r"\s*(?:ل\s*)?(?:[:=]\s*)?" + _AMOUNT_PART
+)
+_MIN_PRICE = re.compile(r"(?:\b(?:at least|minimum(?: of)?|no less than)\b|بحد ادني|على الاقل)\s*" + _AMOUNT_PART
+                        + r"\s*(?:egp\b|جنيه|le\b)")
+_PICK_CATEGORIES = {
+    "phones": re.compile(r"موبايل|تليفون|هاتف|\b(?:smartphones?|phones?)\b"),
+    "laptops": re.compile(r"لابتوب|لاب توب|\b(?:notebooks?|laptops?)\b"),
+    "headphones": re.compile(r"سماع[هة]|سماعات|\b(?:earbuds?|headphones?|headsets?)\b"),
+}
+_COUNT_VALUE = {
+    "one": 1, "single": 1, "واحد": 1, "واحده": 1, "two": 2, "اتنين": 2, "اثنين": 2,
+    "three": 3, "تلاته": 3, "ثلاثه": 3, "four": 4, "اربعه": 4, "five": 5, "خمسه": 5,
+}
+_PICK_COUNT = re.compile(
+    r"(?<!\w)(one|single|two|three|four|five|واحده?|اتنين|اثنين|تلاته|ثلاثه|اربعه|خمسه|[1-9])"
+    r"\s*(?:بس|فقط|only|just|سماع[هة]|سماعات|منتج|اختيار|موديل|لابتوب|موبايل|"
+    r"headphones?\b|earbuds?\b|options?\b|products?\b|models?\b|picks?\b|phones?\b|laptops?\b|من\s+(?:نفس\s+)?ال|of\s+(?:the|those|them|these)\b)"
+)
+_NON_MONEY_UNIT = re.compile(r"\s*(?:gb\b|gib\b|جيجا|ساع[هة]|hours?\b|mah\b|مللي\s*امبير|mp\b|ميجابكسل)")
+_SPEC_LIMIT = re.compile(
+    r"(?:(?P<before>\bram\b|(?:ال)?رام|\bstorage\b|(?:ال)?تخزين|\bbattery\b|(?:ال)?بطاري[هة])\s*)?"
+    r"(?P<operator>at least|at most|more than|less than|minimum(?: of)?|maximum(?: of)?|"
+    r"على الاقل|حد ادني|حد اقصي|اكتر من|اكثر من|اقل من|تحت|فوق)\s*"
+    r"(?P<amount>\d+(?:\.\d+)?)\s*(?P<unit>gb\b|gib\b|جيجا(?:بايت)?|hours?\b|ساع[هة]|mah\b|مللي\s*امبير)"
+    r"(?:\s*(?P<after>\bram\b|(?:ال)?رام|\bstorage\b|(?:ال)?تخزين|\bbattery\b|(?:ال)?بطاري[هة]))?"
+)
+_SPEC_OPERATIONS = {">": operator.gt, "<": operator.lt, ">=": operator.ge, "<=": operator.le}
+
+
+def _parse_cap_amount(match):
+    amount = to_positive_price(re.sub(r"\s+", "", match[1]))
+    return amount * (1000 if match[2] else 1) if amount else None
+
+
+def _catalog_limit(question):
+    """Return (amount, inclusive); a bare saved budget is inclusive."""
+    question = normalize_question(question).translate(DIGITS)
+    candidates = [(match.start(), _parse_cap_amount(match), inclusive)
+                  for pattern, inclusive in ((_STRICT_CAP, False), (_INCLUSIVE_CAP, True))
+                  for match in pattern.finditer(question)
+                  if not _NON_MONEY_UNIT.match(question, match.end())]
+    if candidates:
+        _, amount, inclusive = max(candidates, key=lambda item: item[0])
+        return amount, inclusive
+    return None, True
+
+
+def _scoped_pick(msg, question, ids, prefs):
+    """Select from the user's scope, then use that exact set in text and sources."""
+    if not _CATALOG_PICK.search(question) or COMPARISON_WORDS.search(question):
+        return None
+    scoped = bool(SCOPED.search(question) or REFERENCES.search(question) or _SCOPED_CATALOG.search(question))
+    category_candidates = [category for category, pattern in _PICK_CATEGORIES.items() if pattern.search(question)]
+    category = category_candidates[0] if len(category_candidates) == 1 else None
+    budget, inclusive = _catalog_limit(question)
+    question_digits = question.translate(DIGITS)
+    if count_match := _PICK_COUNT.search(question_digits):
+        word = count_match[1]
+        count = int(word) if word.isdecimal() else _COUNT_VALUE[word]
+    else:
+        count = None
+    noise = bool(NOISE_CANCELLING.search(question))
+    need_verified = PRICE_STATUS.search(question)
+    specs = []
+    for match in _SPEC_LIMIT.finditer(question_digits):
+        label = match["after"] or match["before"] or ""
+        unit = match["unit"]
+        if unit.startswith(("hour", "ساع")):
+            column = "battery_hours"
+        elif unit.startswith(("mah", "مللي")):
+            column = "battery_mah"
+        elif METRICS["ram"].search(label):
+            column = "ram_gb"
+        elif METRICS["storage"].search(label):
+            column = "storage_gb"
+        else:
+            continue
+        operator = match["operator"]
+        op = (">" if operator in {"more than", "اكتر من", "اكثر من", "فوق"} else
+              "<" if operator in {"less than", "اقل من", "تحت"} else
+              "<=" if operator in {"at most", "حد اقصي"} or operator.startswith("maximum") else ">=")
+        specs.append((column, float(match["amount"]), op))
+    if not (budget or count or noise or need_verified or specs):
+        return None
+    # This intentionally does not take a new generic request back to old IDs.
+    # Only explicit references or explicit catalog model names create that scope.
+    explicit = has_explicit_model(msg)
+    if explicit:
+        full_catalog = search_products()
+        missing, exact = requested_models(msg, full_catalog)
+        if missing:
+            return None  # leave unavailable/mismatched identities to exact-model routing
+        names = {span[2] for span in _name_spans(msg, full_catalog)}
+        rows = [row for row in full_catalog if row["name"] in names] or exact
+        if not rows:
+            return None
+    elif scoped:
+        rows = find_products_by_ids(ids)
+    else:
+        return None
+
+    cap = budget or prefs.get("max_price")
+    minimum = _parse_cap_amount(min_price) if (min_price := _MIN_PRICE.search(question_digits)) else prefs.get("min_price")
+    anc_not_wanted = re.search(r"(?:من غير|بدون|مش عايز|\b(?:without|no)\b)\s*(?:ال)?(?:anc|عزل|noise)", question)
+    eligible = []
+    for row in rows:
+        price = catalog_price(row)
+        if price is None or not is_orderable(row) or (category and row["category"] != category):
+            continue
+        if noise and row.get("noise_cancelling") != (0 if anc_not_wanted else 1):
+            continue
+        if cap is not None and (price > cap or (not inclusive and price == cap)):
+            continue
+        if minimum is not None and price < minimum:
+            continue
+        if any((value := row.get(column)) is None or not _SPEC_OPERATIONS[op](value, limit)
+               for column, limit, op in specs):
+            continue
+        eligible.append(row)
+    selected = sorted(eligible, key=lambda row: (catalog_price(row), row["name"]))[:count or 3]
+    if not selected:
+        return localized(msg, "I couldn't verify an available catalog product that meets all those conditions.",
+                          "ملقتش اختيار متاح في الكتالوج بسعر مؤكد وبيحقق كل الشروط دي."), []
+    lines = []
+    for row in selected:
+        line = f"{row['name']} — {_price_amount(msg, catalog_price(row))}"
+        if row.get("price_store"):
+            line += f" · {row['price_store']}"
+        if noise:
+            line += localized(msg, " · without ANC" if anc_not_wanted else " · with ANC",
+                              " · بدون عزل نشط" if anc_not_wanted else " · فيه عزل نشط")
+        lines.append(line)
+    if count and len(selected) < count:
+        lines.append(localized(msg, f"Only {len(selected)} confirmed products meet all your conditions.",
+                               f"عدد الاختيارات المؤكدة المطابقة للشروط: {format_number(msg, len(selected))}."))
+    return "\n".join(lines), selected
+
+
+def _cheapest_and_other_budget(msg, question, rows, saved_budget):
+    """Answer both clauses even when one of the two prices isn't verified."""
+    if not (PRICE_LOW.search(question) and _OTHER_ITEM.search(question) and _BUDGET_FIT.search(question)):
+        return None
+    budget, inclusive = _catalog_limit(question)
+    budget = budget or saved_budget
+    if budget is None:
+        return None
+    if len(rows) != 2:
+        return localized(msg, "Which two products should I check?", "تقصد أنهي منتجين بالضبط؟"), []
+    a, b = rows
+    pa, pb = catalog_price(a), catalog_price(b)
+    loc = lambda en, rtl: localized(msg, en, rtl)
+    money = lambda value: _price_amount(msg, value)
+    if pa is None or pb is None:
+        lead = loc("I can't tell which is cheaper because not both prices are verified.",
+                   "مقدرش أحدد الأرخص لأن مش كل الأسعار مؤكدة.")
+        checked = rows
+    elif pa == pb:
+        lead = loc(f"Both products tie at {money(pa)}.", f"الاتنين نفس السعر: {money(pa)} لكل واحد.")
+        checked = rows
+    else:
+        winner, other = (a, b) if pa < pb else (b, a)
+        price = money(catalog_price(winner))
+        lead = loc(f"{winner['name']} is cheaper at {price}.", f"{winner['name']} أرخص بـ{price}.")
+        checked = [other]
+    lines = [lead]
+    for row in checked:
+        price = catalog_price(row)
+        if price is None:
+            lines.append(loc(f"{row['name']}: no verified price, so I can't check the budget.",
+                             f"{row['name']}: مفيش سعر مؤكد، فمقدرش أقول إذا كان داخل الميزانية."))
+            continue
+        fits = price <= budget if inclusive else price < budget
+        verdict = loc("within the budget" if fits else "over the budget limit",
+                      "داخل الميزانية" if fits else "خارج الميزانية")
+        lines.append(loc(f"{row['name']} costs {money(price)}, so it is {verdict} ({money(budget)}).",
+                         f"{row['name']} بـ{money(price)}، فده {verdict} ({money(budget)})."))
+    return "\n".join(lines), rows
 
 
 def _budget_ceiling(question):
@@ -484,6 +707,13 @@ def _catalog_followup(state, question):
         gap = shown(Decimal(str(amount)) - Decimal(str(budget)))
         return answer(localized(msg, f"Closest above your budget: {names}, at {shown(amount)}. That’s {gap} over {shown(budget)}.",
                                 f"أقرب اختيار فوق ميزانيتك: {names} بسعر {shown(amount)}. ده أعلى من ميزانيتك ({shown(budget)}) بـ{gap}."), nearest)
+
+    if not has_model and ids and (SCOPED.search(question) or REFERENCES.search(question) or _SCOPED_CATALOG.search(question)
+                                  or _OTHER_ITEM.search(question)):
+        if compound := _cheapest_and_other_budget(msg, question, find_products_by_ids(ids), prefs.get("max_price")):
+            return answer(*compound)
+    if selection := _scoped_pick(msg, question, ids, prefs):
+        return answer(*selection)
 
     if not ids or has_model:
         return None
@@ -560,6 +790,27 @@ def understand_request(state):
     msg = state["user_message"]
     saved = state["preferences"]
     question = normalize_question(msg)
+    if prohibition := _NO_SUBSTITUTES.search(question):
+        # Keep only the requested part: excluded models must never enter retrieval.
+        target = question[:prohibition.start()].strip(" ،,.;؛")
+        if not _CATALOG_SOURCE.search(target):
+            if request := live_offers.model_request(target):
+                report_progress(state, "catalog")
+                return external_lookup_answer(state, request)
+            parts = _comparison_targets(target)
+            if len(parts) > 1:
+                if answer := mixed_price_answer(state, search_products(), parts):
+                    return answer
+        # Non-phone catalog models can use the exact names already in the catalog;
+        # never fall back to a fuzzy recommendation when alternatives were refused.
+        catalog = search_products()
+        spans = _name_spans(target, catalog, allow_aliases=False)
+        if spans and (not has_explicit_model(target) or not requested_models(target, catalog)[0]):
+            return {"intent": "compare", "preferences": saved, "metric": "price", "operation": "list",
+                    "product_names": list(dict.fromkeys(span[2] for span in spans))}
+        return {"intent": "other", "presentation": "text", "preferences": saved,
+                "reply": localized(msg, "I couldn't confirm a verified offer for that exact version.",
+                                   "ملقتش عرض مؤكد للنسخة دي.")}
     history = state.get("history", [])
     if len(history) >= 2 and history[-1].get("role") == "assistant" and (
             "more than one version" in history[-1].get("content", "")
@@ -609,7 +860,7 @@ def understand_request(state):
             product_names = list(dict.fromkeys(name for plan in plans for name in plan["names"]))
             return {"intent": "compare" if product_names else "follow_up", "preferences": saved,
                     "product_names": product_names, "focused_queries": plans}
-        spans = _name_spans(msg, catalog, allow_aliases=price_question and not named_comparison)
+        spans = _name_spans(msg, catalog, allow_aliases=price_question or named_comparison)
         remaining = _without_explicit_names(msg, spans)
         if named_comparison and len(spans) >= 2 and _all_names_explicit(remaining):
             metric, operation = requested_measure(remaining)

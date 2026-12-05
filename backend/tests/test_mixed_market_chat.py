@@ -89,7 +89,7 @@ def test_store_outage_does_not_remove_local_price(market, monkeypatch):
         "model": request.title, "status": "unavailable",
     })
     result = send(client("outage"), "mixed", "Compare prices of iPhone 16 128GB and Redmi Note 14 256GB 4G.").json()
-    assert "69,990" in result["reply"] and "didn't respond" in result["reply"]
+    assert "69,990" in result["reply"] and "couldn't be checked" in result["reply"]
     assert result["external_search"]["status"] == "unavailable"
 
 

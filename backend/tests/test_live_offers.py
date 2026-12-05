@@ -106,7 +106,7 @@ def test_agent_triggers_lookup_but_does_not_store_external_prices_in_history(mon
     assert result["products"] == [] and result["price_sources"] == []
     assert stages == ["understanding", "catalog", "web_search", "web_verify"]
     stored = get_session("market-test")["turns"][-1]["answer"]["external_search"]
-    assert stored == {"status": "expired", "model": "iPhone 13 Pro Max"}
+    assert stored == {"status": "expired", "model": "iPhone 13 Pro Max", "target": "iPhone 13 Pro Max 128GB"}
 
 
 def test_wrapped_rows_use_same_exact_model_filter(monkeypatch):
@@ -210,4 +210,4 @@ def test_live_answer_puts_result_first_without_repeating_source(monkeypatch):
         monkeypatch.setattr(live_offers, "search_live_offers", lambda *_: result)
         answer = external_lookup_answer({"user_message": message, "preferences": {}}, request)
         assert answer["reply"] == expected
-        assert answer["external_search"] == result
+        assert answer["external_search"] == {**result, "target": request.query}

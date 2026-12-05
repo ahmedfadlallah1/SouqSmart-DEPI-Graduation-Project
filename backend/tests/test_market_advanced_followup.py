@@ -47,7 +47,7 @@ def test_price_store_shipping_budget_and_condition_in_a_long_chat(lookups, fake_
     noon = ask(who, session, "ولو عايز أشتري من نون بالذات، كان معروض بكام؟")["reply"]
     assert "٢٠٬٨٦٢٫٥" in noon and "Noon" in noon and "Aman" not in noon
     total = ask(who, session, "ومين كان أقل سعر إجمالي شامل الشحن من التلاتة؟")["reply"]
-    assert "مقدرش أقارن الإجمالي" in total and "١٧٬٠٤٤" not in total
+    assert "مقدرش أقارن الإجمالي" in total and "١٧٬٠٤٤" in total
     stock = ask(who, session, "وكان العرض متاح؟")["reply"]
     assert "وقت التحقق" in stock
     condition = ask(who, session, "هو العرض ده جديد ولا مستعمل؟")["reply"]

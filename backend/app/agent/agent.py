@@ -116,10 +116,13 @@ def answer_message(session_id, message, *, owner=None, progress=None):
     if progress:
         progress("understanding")
     session = get_session(session_id)
-    if follow_up := market_context.recall(session_id, message, session):
+    follow_up = (market_context.alternatives_from_market(message, session)
+                 or market_context.recall(session_id, message, session))
+    if follow_up:
         if progress:
             progress("reply")
-        save_turn(session_id, message, follow_up, owner=owner, preserve_product_scope=True)
+        save_turn(session_id, message, follow_up, owner=owner,
+                  preserve_product_scope=bool(follow_up.get("market_follow_up")))
         return follow_up, False
     explicit_market = live_offers.explicitly_external(message)
     quote = None if explicit_market else store_quote(message, session, progress=progress)

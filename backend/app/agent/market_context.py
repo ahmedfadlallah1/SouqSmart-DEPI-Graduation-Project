@@ -22,7 +22,7 @@ _FOLLOW_UP = re.compile(
     r"|اللي|قبل كده|كنت|كان|(?:ال)?عروض|العرض|قولت|قلت|جبته|جبت|منهم|من التلات|من الاتنين|من دول"
 )
 _QUICK_FACT = re.compile(
-    r"^[\sو]*(?:(?:ال)?متجر|(?:ال)?شحن|(?:ال)?توصيل|(?:and )?(?:shipping|delivery|store))[\s؟?!.]*$"
+    r"^(?:(?:طيب|طب|تمام)[\s،]+)?[\sو]*(?:(?:ال)?متجر|(?:ال)?شحن|(?:ال)?توصيل|(?:and )?(?:shipping|delivery|store))[\s؟?!.]*$"
 )
 _FRESH_LOOKUP = re.compile(r"\b(?:search|refresh|recheck|look up|live price|current price|find (?:me|another|a new))\b"
                            r"|دور|ابحث|حدث|راجع السعر|ات[اأ]كد تاني")
@@ -33,8 +33,8 @@ _HIGHEST = re.compile(r"\b(?:highest|most expensive)\b|اغلي|اعلي\s+سع�
 _DIFF = re.compile(r"\b(?:difference|gap)\b|فرق")
 _STOCK = re.compile(r"\b(?:in stock|available|availability|out of stock)\b|متاح|متوفر|نفد")
 _CONDITION = re.compile(r"\b(?:new|used|refurbished|condition)\b|جديد|مستعمل|مجدد|حال[هة]\s+(?:ال)?جهاز")
-_TOTAL = re.compile(r"\b(?:total|with shipping|incl(?:uding)? shipping|delivered)\b"
-                    r"|اجمالي|بالشحن|مع الشحن|شامل الشحن")
+_TOTAL = re.compile(r"\b(?:total|with shipping|incl(?:uding)? shipping|after shipping|delivered)\b"
+                    r"|اجمالي|بالشحن|مع الشحن|شامل الشحن|بعد الشحن|بعد التوصيل")
 _EXCLUDE_SHIPPING = re.compile(r"\b(?:before|without|exclude|excluding) shipping\b|من غير شحن|بدون شحن|قبل الشحن")
 _BUDGET = re.compile(r"\b(?:budget(?: is| of)?|under|up to|i have|at most)\s*(?:egp\s*)?"
                      r"|(?:ميزانيتي|معايا|ميزانيه|حد اقصي|تحت|سقف)\s*(?:دلوقتي\s*)?")
@@ -214,8 +214,14 @@ def _prior_price_reply(question, item, all_rows, rtl, budget):
         Decimal(str(r["shipping"])) if total_requested and r["shipping"] is not None else Decimal(0)
     )) for r in received if not total_requested or r["shipping"] is not None]
     if total_requested and len(amounts) != len(received) and (_LOWEST.search(question) or _HIGHEST.search(question) or _DIFF.search(question)):
-        return t("I can't compare totals: shipping wasn't listed for every offer. I can compare the item prices without shipping.",
-                 "مقدرش أقارن الإجمالي لأن الشحن مش معروف لكل العروض. أقدر أقارن سعر المنتج من غير الشحن.")
+        prices = "\n".join(
+            f'{row["store"]}: {_money(row["price"], rtl)} · ' +
+            (t("shipping unknown", "الشحن مش معروف") if row["shipping"] is None else
+             t("shipping ", "الشحن ") + _money(row["shipping"], rtl))
+            for row in received
+        )
+        return t("I can't compare totals: shipping wasn't listed for every offer. Item prices at the earlier check:",
+                 "مقدرش أقارن الإجمالي لأن الشحن مش معروف لكل العروض. دي أسعار المنتج وقت التحقق:") + "\n" + prices
     if not amounts:
         return t("I don't have enough price and shipping details from the earlier offers.",
                  "بيانات السعر والشحن من العرض السابق مش كفاية عشان أحسب المطلوب.")
@@ -270,9 +276,61 @@ def _prior_price_reply(question, item, all_rows, rtl, budget):
     return answer
 
 
-def recall(session_id, message, session):
-    if not live_offers.configured():
+def _searches(answer):
+    return answer.get("external_searches") or ([answer["external_search"]] if answer.get("external_search") else [])
+
+
+def recent_market_targets(session):
+    last = session["turns"][-1]["answer"] if session.get("turns") else {}
+    if last.get("market_targets"):
+        return last["market_targets"]
+    return [{"label": item.get("target") or " · ".join(
+                x for x in (item.get("model"), item.get("variant")) if x),
+             "status": item["status"]}
+            for item in _searches(last) if item.get("status")]
+
+
+_ALLOW_ALTERNATIVES = re.compile(
+    r"^(?:(?:طيب|طب|تمام|okay|ok|now|then)[ ,،.!؟]+)?"
+    r"(?:(?:و?وريني|و?ورينى|هات(?:لي)?|اقترح(?:لي)?|اعرض(?:لي)?|عايز|عاوز)\s+(?:لي\s+)?(?:بديل|بدائل)"
+    r"|(?:show|give|suggest|recommend|find)\s+(?:me\s+)?(?:some\s+)?alternatives?"
+    r"|(?:any\s+)?alternatives?|بدائل?)(?:$|[ .?!؟،])"
+)
+
+
+def alternatives_from_market(message, session):
+    if not _ALLOW_ALTERNATIVES.search(_normalized(message).strip()):
         return None
+    targets = recent_market_targets(session)
+    if len(targets) != 1 or not (target := live_offers.model_request(targets[0]["label"])):
+        return None
+    from app.agent.price_check import catalog_price, focused_price_sources
+    from app.catalog_offer import is_orderable
+    from app.tools.search import search_products
+
+    # Same family and category first; alternatives are always explicitly labelled as
+    # different catalog products, not listings for the requested exact version.
+    rows = []
+    for product in search_products(category="phones"):
+        keys = {key for key, _ in _models(_normalized(product["name"]))}
+        if (any(key[0] == target.key[0] for key in keys) and target.key not in keys
+                and is_orderable(product) and catalog_price(product) is not None):
+            rows.append(product)
+    rows.sort(key=lambda p: (catalog_price(p), p["name"]))
+    rtl = _is_ar(message)
+    rows = rows[:3]
+    reply = (("دي بدائل من الكتالوج، مش عروض لنفس النسخة:" if rtl else
+              "These are catalog alternatives, not offers for the original version:") +
+             "\n" + "\n".join(p["name"] + " — " + _money(catalog_price(p), rtl) for p in rows)
+             if rows else
+             ("مفيش بديل من نفس العيلة بسعر وتوفر مؤكدين في الكتالوج."
+              if rtl else "No alternative in the same family has a verified price and stock in the catalog."))
+    return {"reply": reply, "intent": "compare" if rows else "other", "presentation": "text", "products": rows,
+            "comparison": None, "price_sources": focused_price_sources(rows, "list"),
+            "preferences": session["preferences"]}
+
+
+def recall(session_id, message, session):
     question = _normalized(message)
     budget = _budget(question)
     if (_FRESH_LOOKUP.search(question) or _CATALOG_ONLY.search(question)
@@ -281,36 +339,42 @@ def recall(session_id, message, session):
         return None
     turns = session.get("turns", [])
     last_answer = turns[-1]["answer"] if turns else {}
-
-    def searches(answer):
-        return answer.get("external_searches") or ([answer["external_search"]] if answer.get("external_search") else [])
-
-    def market_turn(answer):
-        return any(s.get("status") == "expired" for s in searches(answer)) or answer.get("market_follow_up")
-
-    # An explicit current catalog or product request has priority. Do not
-    # hijack unrelated recommendations even if this conversation used a store.
-    if not market_turn(last_answer) and not (any(_models(question)) and _FOLLOW_UP.search(question)
-            and any(market_turn(t["answer"]) for t in turns[-6:])):
+    targets = recent_market_targets(session)
+    if not targets:
+        # An unrelated catalog turn keeps priority. A clearly named previous
+        # market question may refer back to the currently cached external slate.
+        if not (any(_models(question)) and _FOLLOW_UP.search(question) and
+                any(_searches(t["answer"]) for t in turns[-6:])):
+            return None
+    if not _FOLLOW_UP.search(question) and any(_models(question)) and not any(
+            (request := live_offers.model_request(t["label"])) and _matches(question, request) for t in targets):
         return None
-    if not (_FOLLOW_UP.search(question) or _QUICK_FACT.fullmatch(question)
-            or (last_answer.get("market_follow_up") and _LOWEST.search(question) and len(question) < 45)):
+    has_reference = (_FOLLOW_UP.search(question) or _QUICK_FACT.fullmatch(question)
+                     or _TOTAL.search(question) and (_PRICE.search(question) or _RECEIPT_FACT.search(question))
+                     or last_answer.get("market_follow_up") and _LOWEST.search(question) and len(question) < 45)
+    if not has_reference:
         return None
     entries = (get_cached(_key(session_id)) or {}).get("entries", [])
     match = [item for item in entries if (request := live_offers.model_request(item["label"])) and _matches(question, request)]
+    matching_targets = [t for t in targets if (request := live_offers.model_request(t["label"])) and _matches(question, request)]
     now = datetime.now(timezone.utc)
     rtl = _is_ar(message)
     english = "I no longer have the earlier offer details. Ask me to check that exact version again."
     arabic = "تفاصيل العرض السابق مبقتش متاحة. اطلب مني أراجع نفس النسخة تاني."
-    if entries and not match:
+    if len(matching_targets) > 1 or not targets and len(match) > 1:
+        tail = "\n" + "\n".join(t["label"] for t in (matching_targets or match))
+        english, arabic = "Which of these versions do you mean?" + tail, "تقصد أنهي نسخة من دول؟" + tail
+    elif targets and not matching_targets or not targets and entries and not match:
         english = "I don't have an earlier store offer for that exact version."
         arabic = "مفيش عرض متجر سابق عندي لنفس النسخة اللي سألت عنها."
-    elif len(match) > 1:
-        english = "Which of these versions do you mean?"
-        arabic = "تقصد أنهي نسخة من دول؟"
-        tail = "\n" + "\n".join(item["label"] for item in match)
-        english += tail
-        arabic += tail
+    elif matching_targets and matching_targets[0]["status"] in {"empty", "unavailable", "disabled", "ambiguous"}:
+        target = matching_targets[0]
+        label = target["label"]
+        english = f"I don't have any verified offers for {label} to compare with shipping."
+        arabic = f"معنديش عروض مؤكدة لـ {label} أقدر أقارن إجماليها بعد الشحن."
+        if target["status"] == "unavailable":
+            english += " The earlier source check couldn't be completed."
+            arabic += " فحص مصدر الأسعار المرة اللي فاتت ما اكتملش."
     elif len(match) == 1:
         item = match[0]
         lines = [row for row in item["offers"] if _fresh(row, now)]
@@ -319,4 +383,4 @@ def recall(session_id, message, session):
             arabic = _prior_price_reply(question, item, lines, True, budget)
     return {"reply": arabic if rtl else english, "intent": "other", "presentation": "text",
             "products": [], "comparison": None, "price_sources": [], "preferences": session["preferences"],
-            "market_follow_up": True}
+            "market_follow_up": True, "market_targets": targets}
