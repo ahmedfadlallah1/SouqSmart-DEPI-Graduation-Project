@@ -91,7 +91,7 @@ def test_unrecognized_price_question_never_surfaces_ai_amount(monkeypatch, fake_
     catalog(monkeypatch)
     fake_llm.understanding = {"intent": "other", "reply": "It costs EGP 999.50."}
     result = run_agent("unknown-model", "How much does Nonexistent Model cost?")
-    assert "verified catalog price" in result["reply"]
+    assert "verified price" in result["reply"]
     assert "999.50" not in result["reply"]
 
 

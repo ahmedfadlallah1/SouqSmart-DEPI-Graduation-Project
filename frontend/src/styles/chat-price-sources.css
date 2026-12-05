@@ -36,3 +36,6 @@
 .chat-catalog-details {
   margin-block-start: .55rem;
 }
+.chat-catalog-store {
+  display:flex; align-items:center; gap:.4rem; flex-wrap:wrap;
+}

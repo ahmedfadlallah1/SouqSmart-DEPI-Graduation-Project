@@ -1,0 +1,9 @@
+.merchant-mark {
+  display:grid; place-items:center; inline-size:52px; block-size:38px; flex:none;
+  border-radius:.55rem; background:var(--tint); color:var(--accent); overflow:hidden;
+}
+.merchant-mark--compact { inline-size:38px; block-size:26px; border-radius:.35rem; }
+.merchant-mark--logo { background:#fff; box-shadow:inset 0 0 0 1px var(--stroke); }
+.merchant-mark img { inline-size:100%; block-size:100%; padding:3px; box-sizing:border-box; object-fit:contain; }
+.merchant-mark svg { inline-size:20px; block-size:20px; }
+.merchant-mark--compact svg { inline-size:16px; block-size:16px; }

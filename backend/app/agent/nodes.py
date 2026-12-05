@@ -22,7 +22,7 @@ NOISE_CANCELLING = re.compile(
     r"\b(?:anc|(?:active )?noise[ -]cancel(?:l?ing|l?ation))\b|(?:عزل|الغاء) (?:ال)?ضوضاء|عزل الصوت"
 )
 LIFETIME = re.compile(r"\b(?:lasts? (?:longer|shorter|longest|shortest)|battery life|battery hours)\b|مده (?:ال)?بطاري")
-DIFFERENCE = re.compile(r"\b(?:difference|by how (?:much|many))\b|الفرق|بفرق كام")
+DIFFERENCE = re.compile(r"\b(?:difference|by how (?:much|many))\b|الفرق|بفرق كام|فرق (?:في )?(?:ال)?سعر")
 TOTAL = re.compile(r"\b(?:total|combined (?:price|cost)|altogether)\b|اجمالي|مجموع")
 BUNDLE_BUDGET = re.compile(r"\b(?:afford (?:both|all)|enough for (?:both|all)|short by)\b|يكف\w*|ناقصني|تكفي")
 BUDGET_AMOUNT = re.compile(r"(?:\b(?:egp|budget(?: is)?|i have)\s*|معايا\s*|ميزانيتي\s*)"
@@ -261,6 +261,9 @@ def external_lookup_answer(state, request, catalog_matches=()):
     }[status]
     if status == "results" and len(result.get("offers", [])) == 1:
         english, arabic = "I found one offer for this exact version.", "لقيت عرض واحد لنفس النسخة."
+    if result.get("partial"):
+        english += " The lookup didn't finish for every result."
+        arabic += " البحث ما اكتملش لكل العروض."
     fallback = {}
     if status in ("unavailable", "empty") and len(catalog_matches) == 1:
         product = catalog_matches[0]
@@ -276,7 +279,7 @@ def external_lookup_answer(state, request, catalog_matches=()):
             "external_search": result, "preferences": state["preferences"], **fallback}
 
 
-_MARKET_SOURCE = re.compile(r"\b(?:online|web|internet|retailers?|stores?)\b|النت|الويب|المتاجر|المحلات")
+_MARKET_SOURCE = re.compile(r"\b(?:online|web|internet|retailers?|stores?)\b|النت|الويب|(?:ال)?متجر|(?:ال)?متاجر|(?:ال)?محلات")
 _CATALOG_SOURCE = re.compile(r"\b(?:catalog(?:ue)?|souqsmart)\b|كتالوج")
 _TARGET_SEPARATOR = re.compile(r"[,،;؛]|\b(?:vs\.?|versus|and|then)\b|(?<!\w)و(?=\s|سعر|ال|اي|سامسونج|ريدمي|[a-z])")
 
@@ -398,6 +401,159 @@ def mixed_price_answer(state, catalog, targets):
                else {"external_searches": searches} if searches else {})}
 
 
+SCOPED = re.compile(r"قارناهم|قارنناهم|اللي قارنا|من اللي فوق|\b(?:among|of) (?:these|those|the ones we compared)\b")
+ABOVE_BUDGET = re.compile(r"فوق (?:ال)?ميزاني|اعلي من (?:ال)?ميزاني|\b(?:above|over) (?:my |the )?budget\b")
+NEAREST = re.compile(r"اقرب|\b(?:closest|nearest|smallest shortfall)\b")
+IGNORE_PRICE = re.compile(r"(?:بعيد[ًا]? عن|تجاهل|بغض النظر عن) (?:ال)?سعر|\b(?:ignoring|aside from|regardless of) (?:the )?price\b")
+WINNER_REF = re.compile(r"(?:ال)?(?:ارخص|اوفر) (?:ده|دا|واحد|اختيار|جهاز)|(?:الجهاز|الموديل) الارخص|"
+                        r"\b(?:the )?(?:cheapest|least expensive) (?:one|option|model|laptop|phone)\b")
+BRAND_ALIASES = {"samsung": ("سامسونج", "سامسونغ"), "apple": ("ابل", "آبل"), "xiaomi": ("شاومي",),
+                 "lenovo": ("لينوفو",), "hp": ("اتش بي",), "dell": ("ديل",), "asus": ("اسوس",),
+                 "oppo": ("اوبو",), "realme": ("ريلمي",), "anker": ("انكر",), "sony": ("سوني",)}
+
+
+def _budget_ceiling(question):
+    text = question.translate(DIGITS)
+    match = BUDGET_AMOUNT.search(text)
+    if not match:
+        match = re.search(r"(?:الميزاني[هة](?: دلوقتي)?|(?:حد|سقف) (?:ال)?ميزاني[هة]|حد اقصي|تحت|لحد|"
+                          r"\b(?:under|up to|budget(?: now)?|no more than)\b)\s*(?:is\s*|egp\s*|[:=]\s*)?"
+                          r"([\d,.]+)\s*(k\b|(?:ا?لاف|الف)\b)?", text)
+    if not match:
+        return None
+    amount = to_positive_price(match[1])
+    return amount * (1000 if match[2] else 1) if amount else None
+
+
+def _catalog_price_gap(state, pair):
+    msg = state["user_message"]
+    result = {"intent": "other", "presentation": "text", "preferences": state["preferences"]}
+    if len(pair) != 2:
+        result["reply"] = localized(msg, "Which two products should I use to calculate the price difference?",
+                                    "تحب أحسب فرق السعر بين أنهي منتجين بالضبط؟")
+        return result
+    prices = [catalog_price(p) for p in pair]
+    if any(price is None for price in prices):
+        missing = localized(msg, ", ", "، ").join(p["name"] for p, price in zip(pair, prices) if price is None)
+        result["reply"] = localized(msg, f"I can’t calculate the difference: no verified price for {missing}.",
+                                    f"مقدرش أحسب الفرق لأن سعر {missing} مش مؤكد.")
+        return result
+    gap = _price_amount(msg, abs(Decimal(str(prices[0])) - Decimal(str(prices[1]))))
+    a, b = (p["name"] for p in pair)
+    result["reply"] = localized(msg, f"The price difference between {a} and {b} is {gap}.",
+                                f"فرق السعر بين {a} و{b} هو {gap}.")
+    result["price_sources"] = focused_price_sources(pair, "list")
+    return result
+
+
+def _catalog_followup(state, question):
+    """Answer scope-sensitive arithmetic and specs without asking the model to choose a new set."""
+    msg, prefs = state["user_message"], state["preferences"]
+    ids = state.get("product_ids", [])
+    has_model = has_explicit_model(msg)
+    if live_offers.explicitly_external(msg):
+        return None
+
+    def answer(reply, rows=()):
+        return {"intent": "other", "presentation": "text", "reply": reply, "preferences": prefs,
+                "price_sources": focused_price_sources(rows, "list") if rows else []}
+
+    def shown(amount):
+        return _price_amount(msg, amount)
+
+    if NEAREST.search(question) and ABOVE_BUDGET.search(question) and not has_model:
+        budget = _budget_ceiling(question) or prefs.get("max_price")
+        if not budget:
+            return answer(localized(msg, "What’s your maximum budget?", "ميزانيتك كام بالضبط؟"))
+        if SCOPED.search(question) or REFERENCES.search(question):
+            rows = find_products_by_ids(ids)
+        elif prefs.get("category"):
+            rows = search_products(prefs["category"], brands=prefs.get("brands"), required=prefs.get("required"),
+                                   orderable_only=True)
+        else:
+            return answer(localized(msg, "Which category should I check?", "بتدور على موبايل ولا لابتوب ولا سماعة؟"))
+        rows = [p for p in rows if is_orderable(p) and catalog_price(p) is not None and catalog_price(p) > budget]
+        if not rows:
+            return answer(localized(msg, "I couldn’t verify an available option above that budget.",
+                                     "ملقتش اختيار متاح بسعر مؤكد فوق الميزانية دي."))
+        amount = min(catalog_price(p) for p in rows)
+        nearest = [p for p in rows if catalog_price(p) == amount]
+        names = localized(msg, ", ", "، ").join(p["name"] for p in nearest)
+        gap = shown(Decimal(str(amount)) - Decimal(str(budget)))
+        return answer(localized(msg, f"Closest above your budget: {names}, at {shown(amount)}. That’s {gap} over {shown(budget)}.",
+                                f"أقرب اختيار فوق ميزانيتك: {names} بسعر {shown(amount)}. ده أعلى من ميزانيتك ({shown(budget)}) بـ{gap}."), nearest)
+
+    if not ids or has_model:
+        return None
+    scoped_budget = _budget_ceiling(question) or prefs.get("max_price")
+    if scoped_budget and (SCOPED.search(question) or REFERENCES.search(question)) and not (
+            TOTAL.search(question) or BUNDLE_BUDGET.search(question)):
+        budget = scoped_budget
+        if re.search(r"ميزاني|معايا|\bbudget\b|يدخل|يناسب|\bafford\b", question):
+            rows = find_products_by_ids(ids)
+            eligible = sorted((p for p in rows if is_orderable(p) and catalog_price(p) is not None
+                               and catalog_price(p) <= budget), key=catalog_price)
+            if not eligible:
+                return answer(localized(msg, f"None of the products we compared is confirmed available at {shown(budget)} or less.",
+                                        f"مفيش منتج من اللي قارناهم متاح بسعر مؤكد في حدود {shown(budget)}."))
+            lines = "\n".join(f"{p['name']} — {shown(catalog_price(p))}" for p in eligible)
+            return answer(localized(msg, f"From the products we compared, these are available within {shown(budget)}:",
+                                    f"من المنتجات اللي قارناها، دي الاختيارات المتاحة في حدود {shown(budget)}:") + "\n" + lines, eligible)
+
+    if DIFFERENCE.search(question) and METRICS["price"].search(question):
+        rows = find_products_by_ids(ids)
+        by_brand = []
+        for row in rows:
+            brand = normalize_question(row["brand"])
+            names = (brand, *BRAND_ALIASES.get(brand, ()))
+            if any(re.search(r"(?<!\w)(?:ال)?" + re.escape(normalize_question(name)) + r"(?!\w)", question) for name in names):
+                by_brand.append(row)
+        pair = by_brand or rows
+        return _catalog_price_gap(state, pair)
+
+    if WINNER_REF.search(question) and any(METRICS[m].search(question) for m in ("ram", "storage", "battery", "camera")):
+        rows = find_products_by_ids(ids)
+        # If we just discussed a single named winner, retain that model even after
+        # a catalog refresh or a previous cheapest calculation on a named subset.
+        history = state.get("history", [])
+        previous = history[-1].get("content", "") if history and history[-1].get("role") == "assistant" else ""
+        prior_names = {span[2] for span in _name_spans(previous, rows, allow_aliases=False)}
+        prior = [row for row in rows if row["name"] in prior_names]
+        previous_is_winner = bool(PRICE_LOW.search(normalize_question(previous)) or
+                                  re.search(r"\blowest listed price\b", previous, re.I))
+        known = [row for row in rows if catalog_price(row) is not None]
+        cheapest = min(map(catalog_price, known), default=None)
+        winners = prior if previous_is_winner and len(prior) == 1 else [
+            row for row in known if catalog_price(row) == cheapest
+        ]
+        if len(winners) != 1:
+            return answer(localized(msg, "Which model do you mean? I can’t identify a single cheapest model from these prices.",
+                                    "تقصد أنهي موديل؟ الأسعار دي مش بتحدد موديل واحد باعتباره الأرخص."))
+        winner = winners[0]
+        lines = []
+        for metric, en, arabic in (("ram", "RAM", "الرام"), ("storage", "Storage", "التخزين"),
+                                    ("battery", "Battery", "البطارية"), ("camera", "Camera", "الكاميرا")):
+            if not METRICS[metric].search(question):
+                continue
+            spec = SPEC_RULES[winner["category"]].get(metric)
+            value = winner.get(spec["column"]) if spec else None
+            unit = localized(msg, spec["unit"], {"GB": "جيجا", "MP": "ميجابكسل", "hours": "ساعة"}.get(spec["unit"], spec["unit"])) if spec else ""
+            formatted = f"{format_number(msg, value)} {unit}" if value is not None else localized(msg, "not listed", "مش مسجّل في الكتالوج")
+            lines.append(f"{localized(msg, en, arabic)}: {formatted}")
+        return answer(winner["name"] + "\n" + "\n".join(lines))
+
+    if IGNORE_PRICE.search(question) and (REFERENCES.search(question) or CONTEXT.search(question)):
+        plans = [(metric, operation) for metric, operation in _measures(IGNORE_PRICE.sub(" ", question))
+                 if metric not in ("price", "value", "stock")]
+        rows = find_products_by_ids(ids)
+        if plans and rows:
+            reply, _ = _render_focused_queries({**state, "products": rows, "search_message": "",
+                "focused_queries": [{"metric": metric, "operation": operation, "names": []}
+                                    for metric, operation in plans]})
+            return answer(reply)
+    return None
+
+
 def understand_request(state):
     msg = state["user_message"]
     saved = state["preferences"]
@@ -413,6 +569,8 @@ def understand_request(state):
                         f"{ram} GB RAM" if ram else "") if x)
             if model := live_offers.model_request(variant):
                 return external_lookup_answer(state, model)
+    if followup := _catalog_followup(state, question):
+        return followup
     metric, operation = requested_measure(msg)
     named_comparison = bool(COMPARISON_WORDS.search(msg))
     price_question = bool(metric == "price" or re.search(r"\bhow much\b|بكام|بكم", question))
@@ -436,8 +594,14 @@ def understand_request(state):
         if missing:
             models = "، ".join(missing) if ar(msg) else ", ".join(missing)
             return {"intent": "other", "presentation": "text", "preferences": saved, "reply": localized(
-                msg, f"I couldn't find an exact match for {models} in the catalog. Live web and retailer search is not enabled, so I can't verify a current price.",
-                f"ملقتش «{models}» بنفس النسخة في الكتالوج. البحث المباشر على الويب وفي المتاجر مش مفعّل حاليًا، فمقدرش أأكد سعره دلوقتي.")}
+                msg, f"I couldn't find an exact match for {models} in the catalog. I haven't verified a retailer price for that version.",
+                f"ملقتش «{models}» بنفس النسخة في الكتالوج، وما اتأكدتش من سعر النسخة دي في المتاجر.")}
+        if DIFFERENCE.search(question) and METRICS["price"].search(question) and not live_offers.explicitly_external(msg):
+            pair_names = list(dict.fromkeys(name for _, _, name in _name_spans(msg, catalog)))
+            if len(pair_names) == 2 and len(exact) <= 2:
+                return {"intent": "compare", "preferences": saved, "product_names": pair_names,
+                        "focused_queries": [{"metric": "price", "operation": "difference", "names": pair_names}]}
+
         plans = _focused_plan(msg, catalog, state.get("product_ids", []))
         if plans:
             product_names = list(dict.fromkeys(name for plan in plans for name in plan["names"]))
@@ -501,8 +665,8 @@ def understand_request(state):
         return result
     if intent == "other":
         if price_question and find_unknown_prices(result["reply"], ()):
-            result["reply"] = localized(msg, "I don't have a verified catalog price for that. Live retailer search is not enabled. Which exact model do you mean?",
-                                       "مفيش عندي سعر موثّق في الكتالوج. البحث المباشر في المتاجر مش مفعّل حاليًا. تقصد أنهي موديل بالضبط؟")
+            result["reply"] = localized(msg, "I don't have a verified price for that. Which exact model do you mean?",
+                                       "مفيش عندي سعر متأكد منه. تقصد أنهي موديل ونسخة؟")
         result["preferences"] = saved
         result["reply"] = result["reply"] or localized(msg,
             "I can help you find and compare phones, laptops and headphones.",
@@ -519,6 +683,8 @@ def understand_request(state):
         if lo and hi:
             prefs["min_price"] = lo * (1000 if a or (b and lo < 1000) else 1)
             prefs["max_price"] = hi * (1000 if b else 1)
+    elif intent == "recommend" and (ceiling := _budget_ceiling(question)):
+        prefs["max_price"] = ceiling
     if prefs["min_price"] and prefs["max_price"] and prefs["min_price"] > prefs["max_price"]:
         return {"intent": "other", "preferences": saved, "reply": localized(
             msg, "The minimum price is higher than the maximum price.",
@@ -620,8 +786,8 @@ def compare_named_products(state):
     note = ""
     if missing:
         names = ", ".join(missing)
-        note = localized(msg, f"I could not find {names} in the catalog. Live retailer search is not enabled.",
-                         f"ملقتش في الكتالوج: {names}. البحث المباشر في المتاجر مش مفعّل حاليًا.")
+        note = localized(msg, f"I could not find {names} in the catalog. I haven't verified a retailer price for those versions.",
+                         f"ملقتش في الكتالوج: {names}. ما اتأكدتش من سعر النسخ دي في المتاجر.")
     if not products or len({product["category"] for product in products}) > 1:
         reason = localized(msg, "I can only compare products from the same category.",
                              "أقدر أقارن المنتجات لما تكون من نفس الفئة.")
@@ -783,6 +949,12 @@ def _render_focused_queries(state):
                 if store and product.get("stock_status") in ("in_stock", "out_of_stock"):
                     label = f"{label} ({store})"
                 replies.append(f"{product['name']} - {label}")
+        elif metric == "price" and operation == "difference":
+            result = _catalog_price_gap(state, products)
+            replies.append(result["reply"])
+            for source in result.get("price_sources", []):
+                sources[(source["name"], source["url"])] = source
+            continue
         elif metric == "price" and operation == "status":
             for product in products:
                 price = catalog_price(product)

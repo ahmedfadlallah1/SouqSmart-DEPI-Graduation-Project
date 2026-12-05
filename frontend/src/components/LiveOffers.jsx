@@ -1,16 +1,6 @@
 import { usePrefs } from "../preferences.jsx";
-import { merchantMark } from "./merchantMark.mjs";
+import MerchantMark from "./MerchantMark.jsx";
 import "../styles/live-offers.css";
-
-function MerchantMark({ store }) {
-  const asset = merchantMark(store);
-  return <span className="market-mark" aria-hidden="true">
-    {asset ? <img src={import.meta.env.BASE_URL + "merchant-marks/" + asset} alt="" width="42" height="42" />
-      : <svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-        <path d="M4 10v10h16V10M3 10l2-5h14l2 5H3Zm7 10v-6h4v6" />
-      </svg>}
-  </span>;
-}
 
 export default function LiveOffers({ search, onChoose, busy }) {
   const { t, price, date } = usePrefs();
@@ -36,6 +26,7 @@ export default function LiveOffers({ search, onChoose, busy }) {
         {search.ranking && <small>{search.ranking === "total"
           ? t("Comparable new offers ranked by price including shipping.", "ترتيب العروض الجديدة المتكافئة شامل الشحن.")
           : t("Comparable new offers ranked by item price. Shipping may change the total.", "ترتيب العروض الجديدة بسعر المنتج؛ الشحن ممكن يغيّر الإجمالي.")}</small>}
+        {search.partial === true && <small>{t("Some store results were unavailable, so this list may be incomplete.", "نتائج بعض المتاجر ما ظهرتش، فالقائمة ممكن تكون ناقصة.")}</small>}
       </header>
       <ul>
         {search.offers.map(offer => <li key={offer.url}>

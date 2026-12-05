@@ -22,10 +22,22 @@ _CONDITION = re.compile(r"(?<!\w)(?:used|refurbished|renewed|open[ -]box|مست�
 _ACCESSORY = re.compile(r"(?<!\w)(?:case|cover|protector|screen replacement|battery replacement|charger|جراب|سكرين|شاحن|لاصقه|لجراب)(?!\w)")
 _EXTERNAL_REQUEST = re.compile(r"\b(?:online|web|internet|retailers?|stores|buy)\b|النت|الويب|المتاجر|اشتري|متاح للشراء")
 _MARKET_REQUEST = re.compile(r"\b(?:online|web|internet|retailers?|stores|buy|price|cheapest|how much)\b|سعر|ارخص|بكام|بكم|للبيع|النت|الويب|المتاجر|اشتري|متاح")
+_STORE_SEARCH = re.compile(
+    r"(?:(?:دور|ابحث|ابص|شوف|هات|جيب|اعرض|قارن|فين)\w*.*"
+    r"(?<!\w)[وبف]?(?:ال)?(?:متاجر|محلات|متجر|محل)(?!\w)"
+    r"|(?<!\w)(?:في|من|عند)\s+(?:(?:اكتر|اكثر)\s+من\s+)?(?:ال)?(?:متاجر|محلات|متجر|محل)(?!\w))"
+)
+_OFFER_SEARCH = re.compile(r"(?:دور|ابحث|شوف|هات|جيب|اعرض|قارن)\w*.*(?<!\w)(?:ال)?عروض(?!\w)")
+_CATALOG_SCOPE = re.compile(r"كتالوج|\bcatalog(?:ue)?\b")
 _LOCK = threading.Lock()
 _CALLS = deque()
 _MINUTE_LIMIT = 20
 _DAY_LIMIT = 250
+_LOOKUP_SECONDS = 12
+_DISCOVERY_SECONDS = 7
+_MAX_CANDIDATES = 3
+_RETRYABLE_HTTP = {408, 500, 502, 503, 504}
+_RETRY_CHECK = (httpx.HTTPStatusError, httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
 
 
 @dataclass(frozen=True)
@@ -78,11 +90,13 @@ def configured():
 
 
 def market_requested(text):
-    return bool(_MARKET_REQUEST.search(_normalized(text)))
+    return bool(_MARKET_REQUEST.search(_normalized(text))) or explicitly_external(text)
 
 
 def explicitly_external(text):
-    return bool(_EXTERNAL_REQUEST.search(_normalized(text)))
+    text = _normalized(text)
+    return bool(_EXTERNAL_REQUEST.search(text) or _STORE_SEARCH.search(text)
+                or _OFFER_SEARCH.search(text) and not _CATALOG_SCOPE.search(text))
 
 
 def _reserve():
@@ -98,13 +112,13 @@ def _reserve():
 
 
 def _fetch(client, path, deadline, params=None):
-    if not _reserve() or deadline <= time.monotonic():
+    if deadline - time.monotonic() < .1 or not _reserve():
         raise TimeoutError("Market lookup budget exhausted")
     cap = max(.1, min(5.0, deadline - time.monotonic()))
     with client.stream("GET", BASE + path, params=params, timeout=cap) as response:
         response.raise_for_status()
         body = bytearray()
-        for chunk in response.iter_bytes(chunk_size=8192):
+        for chunk in response.iter_bytes():
             if len(body) + len(chunk) > 400_000 or time.monotonic() > deadline:
                 raise ValueError("Market response exceeded limits")
             body.extend(chunk)
@@ -123,6 +137,27 @@ def _fetch(client, path, deadline, params=None):
             raise ValueError("Conflicting market currencies")
         data = {"currency": parsed["currency"], **data}
     return data
+
+
+def _provider_wide(error):
+    """These provider-wide errors aren't fixed by trying a different product."""
+    if not isinstance(error, httpx.HTTPStatusError):
+        return False
+    return error.response.status_code in (401, 402, 403, 429) or bool(error.response.headers.get("Retry-After"))
+
+
+def _fetch_with_retry(client, path, deadline, params, retry):
+    """Allow one transient retry per lookup, within the same time/quota limits."""
+    try:
+        return _fetch(client, path, deadline, params)
+    except _RETRY_CHECK as error:
+        if isinstance(error, httpx.HTTPStatusError) and (
+                _provider_wide(error) or error.response.status_code not in _RETRYABLE_HTTP):
+            raise
+        if not retry[0] or deadline - time.monotonic() < .5:
+            raise
+        retry[0] = False
+        return _fetch(client, path, deadline, params)
 
 
 def _list(data, *keys):
@@ -230,9 +265,11 @@ def _offer(row, fingerprint, product, request, now, *, scoped_product_id=None):
 
 
 def _lookup(client, request, report):
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + _LOOKUP_SECONDS
+    retry = [True]  # Shared across discovery and duplicate candidate inspections.
     report("web_search")
-    result = _fetch(client, "/search", deadline, {"q": request.query, "limit": 15})
+    result = _fetch_with_retry(client, "/search", min(deadline, time.monotonic() + _DISCOVERY_SECONDS),
+                               {"q": request.query, "limit": 15}, retry)
     candidates = {}
     for row in _list(result, "results", "products", "items"):
         candidate = row.get("product") if isinstance(row.get("product"), dict) else row
@@ -249,9 +286,26 @@ def _lookup(client, request, report):
     report("web_verify")
     now = datetime.now(timezone.utc)
     offers = {}
-    for pid, (identity, product) in list(candidates.items())[:3]:
-        data = _fetch(client, f"/products/{quote(pid, safe='')}/market", deadline, {"days": 1})
-        if str(data.get("currency", "EGP")).upper() != "EGP":
+    batch = list(candidates.items())[:_MAX_CANDIDATES]
+    incomplete = len(candidates) > len(batch)
+    for i, (pid, (identity, product)) in enumerate(batch):
+        delay = deadline - time.monotonic()
+        if delay < .1:
+            incomplete = True
+            break
+        # Reserve time for remaining duplicate exact IDs, so an unresponsive
+        # provider record cannot consume the entire verification window.
+        candidate_deadline = min(deadline, time.monotonic() + delay / (len(batch) - i))
+        try:
+            data = _fetch_with_retry(client, f"/products/{quote(pid, safe='')}/market",
+                                     candidate_deadline, {"days": 1}, retry)
+            if str(data.get("currency", "EGP")).upper() != "EGP":
+                continue
+            listings = _list(data, "competitors", "offers", "listings")
+        except (httpx.HTTPError, TimeoutError, ValueError) as error:
+            incomplete = True
+            if _provider_wide(error):
+                break
             continue
         # The partner market response uses competitors, not the search results list.
         # PriceLens's v1 market response groups title-less competitor rows under
@@ -261,7 +315,7 @@ def _lookup(client, request, report):
         scoped_id = pid if (isinstance(data.get("competitors"), list)
                             and isinstance(canonical, dict) and canonical.get("id") == pid
                             and _fingerprint(_title(canonical), request) == identity) else None
-        for row in _list(data, "competitors", "offers", "listings"):
+        for row in listings:
             offer = _offer(row, identity, product, request, now, scoped_product_id=scoped_id)
             if offer:
                 key = (offer["store"].casefold(), offer["seller"].casefold(), offer["url"])
@@ -269,7 +323,7 @@ def _lookup(client, request, report):
                 if not previous or offer["checked_at"] > previous["checked_at"]:
                     offers[key] = offer
     if not offers:
-        return {"status": "empty"}
+        return {"status": "unavailable" if incomplete else "empty"}
     comparable = [o for o in offers.values() if o["condition"] == "new" and not o["conditional"]]
     separate = [o for o in offers.values() if o not in comparable]
     all_shipping = bool(comparable) and all(o["shipping"] is not None for o in comparable)
@@ -282,7 +336,8 @@ def _lookup(client, request, report):
     storage, network, ram = next(iter(variants))
     return {"status": "results", "offers": (comparable + separate)[:10],
             "variant": " · ".join(x for x in (f"{storage} GB", network or "", f"{ram} GB RAM" if ram else "") if x),
-            "ranking": ("total" if all_shipping else "item") if count >= 2 else None, "comparable_stores": count}
+            "ranking": ("total" if all_shipping else "item") if count >= 2 and not incomplete else None,
+            "comparable_stores": count, **({"partial": True} if incomplete else {})}
 
 
 def search_live_offers(request, progress=None):

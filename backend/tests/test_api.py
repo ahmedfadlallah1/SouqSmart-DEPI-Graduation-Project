@@ -287,7 +287,7 @@ def test_live_source_failure_offers_only_dated_catalog_fallback(client, fake_llm
     assert unknown["external_search"]["status"] == "unavailable"
     assert not unknown["price_sources"] and "45,000" not in unknown["reply"]
     assert "iPhone 15" not in unknown["reply"]
-    assert provider_requests == ["/api/v1/partner/search"] * 2
+    assert provider_requests == ["/api/v1/partner/search"] * (4 if provider_status == 503 else 2)
 
 
 @pytest.mark.parametrize("prompt, label, yes, no", [
