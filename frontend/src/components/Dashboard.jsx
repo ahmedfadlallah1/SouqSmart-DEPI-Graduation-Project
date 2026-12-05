@@ -37,6 +37,10 @@ export default function Dashboard({ data:d, services }) {
       <div className="metric-tile" key={title}><span>{title}</span><strong className={error ? "real-error" : ""}><bdi>{value}</bdi></strong>
         {hint && <small>{hint}</small>}</div>)}</section>
     {services}
+    <section className="analytics-group" aria-label={t("Outbound store clicks","ضغطات الانتقال للمتجر")}>
+      <p className="small">{t("Last 30 days · Clicks only, not sales or commissions.", "آخر ٣٠ يوم · ضغطات فقط، مش مبيعات أو عمولات.")}</p>
+      <BarList title={t("Outbound store clicks","ضغطات الانتقال للمتجر")} rows={d.store_outbound_clicks_30d} labelOf={row=>row.name} />
+    </section>
     <section className="analytics-group">
       <div className="analytics-heading"><h2>{t("Search and comparisons","البحث والمقارنات")}</h2>
         <div className="operation-pills">

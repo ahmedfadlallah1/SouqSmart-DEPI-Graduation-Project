@@ -1,3 +1,4 @@
+import StoreOfferLink from "./StoreOfferLink.jsx";
 import { usePrefs } from "../preferences.jsx";
 import { purchasePrice, stockStatus, verifiedPrice } from "../catalogOffer.mjs";
 
@@ -23,14 +24,15 @@ export function PurchaseNote({ product, id }) {
   </small>;
 }
 
-export default function ProductOffer({ product }) {
+export default function ProductOffer({ product, placement = "catalog", showStoreLink = true }) {
   const { t, price } = usePrefs();
   const amount = verifiedPrice(product);
   return <div className="product-offer">
     <div className="price-row">
       <strong><bdi>{amount == null ? t("Price not verified", "السعر غير مؤكّد") : price(amount)}</bdi></strong>
-      {amount != null && <a className="status-chip ok" href={product.price_url} target="_blank" rel="noopener noreferrer">{t("Verified price", "سعر موثّق")}</a>}
+      {amount != null && <span className="status-chip ok">{t("Verified price", "سعر موثّق")}</span>}
     </div>
     <StockLabel product={product} />
+    {showStoreLink && amount != null && <StoreOfferLink productId={product.id} url={product.price_url} placement={placement} compact />}
   </div>;
 }

@@ -99,3 +99,12 @@ export const shopSetCart = (id, quantity) => shopRequest("/cart/" + encodeURICom
 export const shopConfirmOrder = (idempotency_key, cart_revision) => shopRequest("/orders", "POST", {idempotency_key, cart_revision});
 export const shopListOrders = () => shopRequest("/orders");
 export const shopGetOrder = id => shopRequest("/orders/" + encodeURIComponent(id));
+
+export const fetchOfferLinks = signal => request("/store-offers/links", { signal, credentials: "omit" });
+export async function recordOfferClick(click) {
+  // Best effort only: the browser follows the anchor's actual merchant URL independently.
+  await fetch(`${BASE}/store-offers/clicks`, {
+    method: "POST", keepalive: true, credentials: "omit",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(click),
+  });
+}

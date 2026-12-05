@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { fetchCurrentUser, fetchMonitoring, signOut } from "./api.js";
 import { Preferences, usePrefs } from "./preferences.jsx";
+import { StoreLinksProvider } from "./components/StoreOfferLink.jsx";
 import AppHeader from "./components/AppHeader.jsx";
 import IndexPage from "./pages/IndexPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
@@ -119,4 +120,4 @@ function App() {
         <LoginPage onLogin={handleLogin} returnTo={next} failedRedirect={hash.includes("failed=1")} purpose={routeFor(next)} />}
   </ShopProvider>;
 }
-createRoot(document.getElementById("root")).render(<Preferences><App /></Preferences>);
+createRoot(document.getElementById("root")).render(<Preferences><StoreLinksProvider><App /></StoreLinksProvider></Preferences>);

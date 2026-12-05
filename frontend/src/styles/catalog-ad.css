@@ -1,0 +1,29 @@
+.catalog-ad {
+  min-inline-size: 0;
+}
+
+.catalog-ad[data-ad-visibility="filled"] {
+  max-inline-size: 100%;
+  margin-block: 2rem;
+  padding-block: 0.85rem;
+  border-block: 1px solid var(--stroke);
+  background: var(--surface);
+}
+
+.catalog-ad-label {
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.catalog-ad ins[data-ad-status="unfilled"],
+.catalog-ad ins[data-ad-status="unfill-optimized"] {
+  display: none !important;
+}
+
+.home-product-grid + .home-product-grid,
+.catalog-ad[data-ad-visibility="pending"] + .home-product-grid {
+  margin-block-start: 15px;
+}

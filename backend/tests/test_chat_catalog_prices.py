@@ -106,7 +106,7 @@ def test_price_sources_stay_relevant_and_are_saved_in_text_history(monkeypatch, 
     sources = compared['price_sources']
     assert sources == [
         {'name': rows[i]['name'], 'url': rows[i]['price_url'], 'store': 'Example Store',
-         'checked_on': '2026-12-01'} for i in (0, 3)
+         'product_id': rows[i]['id'], 'offer_id': 'catalog', 'checked_on': '2026-12-01'} for i in (0, 3)
     ]
     assert sources[0]['url'] not in compared['reply']
     assert visible_answer(compared)['products'] == []

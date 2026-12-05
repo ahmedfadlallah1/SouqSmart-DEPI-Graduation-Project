@@ -54,7 +54,7 @@ function WishList({ items, busy, perform }) {
       <div className="shop-wish-info">
         <small><bdi>{product.brand}</bdi></small>
         <h2><bdi>{product.name}</bdi></h2>
-        <ProductOffer product={product} />
+        <ProductOffer product={product} placement="wishlist" />
       </div>
       <div className="shop-wish-actions">
         <PurchaseNote product={product} id={"wish-offer-" + product.id} />

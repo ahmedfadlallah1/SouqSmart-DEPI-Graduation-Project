@@ -53,3 +53,7 @@ LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
 LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
 LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL", "https://cloud.langfuse.com")
 LANGFUSE_ENABLED = bool(LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY)
+
+# Optional catalog offers and individually approved store destinations. Neither is a live feed.
+SOUQSMART_VERIFIED_OFFERS_JSON = os.getenv("SOUQSMART_VERIFIED_OFFERS_JSON") or "[]"
+SOUQSMART_AFFILIATE_LINKS_JSON = os.getenv("SOUQSMART_AFFILIATE_LINKS_JSON") or "{}"

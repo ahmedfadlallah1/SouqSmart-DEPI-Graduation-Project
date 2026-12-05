@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { fetchProducts } from "../api.js";
 import ProductCard from "../components/ProductCard.jsx";
 import CatalogComparison from "../components/CatalogComparison.jsx";
+import CatalogAdvertisement, { hasCatalogAdvertisement } from "../components/CatalogAdvertisement.jsx";
+import { CATALOG_AD_AFTER } from "../catalogAdConfig.mjs";
 import { purchasePrice, verifiedPrice } from "../catalogOffer.mjs";
 import { addToBasket, Basket, useBasket } from "../components/Basket.jsx";
 import Icon from "../components/Icon.jsx";
@@ -108,6 +110,11 @@ export default function IndexPage() {
     (verifiedPrice(a) == null)-(verifiedPrice(b) == null) ||
     (verifiedPrice(a)-verifiedPrice(b))*(order==="price-high" ? -1 : 1) || a.id-b.id);
   const selected = Object.fromEntries(basket.items.map(item => [item.category,item.id]));
+  const useAdPlacement = hasCatalogAdvertisement() && matches.length > CATALOG_AD_AFTER;
+  const card = product => (
+    <ProductCard key={product.id} product={product} selectedId={selected[product.category]} onAdd={()=>addToBasket(product)} onCompare={()=>toggleCompare(product)}
+      compared={compareIds.includes(product.id)} compareDisabled={compared.length >= 3 && compared[0].category === product.category} />
+  );
 
   return <main className="page catalog-page">
     <section className="home-hero" aria-labelledby="home-title">
@@ -171,10 +178,17 @@ export default function IndexPage() {
     {loading && <p className="empty-state" role="status">{t("Loading products…","جاري تحميل المنتجات…")}</p>}
     {error && <div className="empty-state" role="alert"><p>{issue(error)}</p>
       <button type="button" onClick={()=>setRetry(n=>n+1)}>{t("Try again","حاول تاني")}</button></div>}
-    {!loading && !error && !invalid && (matches.length ? <div className="cards catalog-grid home-product-grid" ref={grid} tabIndex={-1} role="group" aria-labelledby="catalog-title">{matches.map(product =>
-      <ProductCard key={product.id} product={product} selectedId={selected[product.category]} onAdd={()=>addToBasket(product)} onCompare={()=>toggleCompare(product)}
-        compared={compareIds.includes(product.id)} compareDisabled={compared.length >= 3 && compared[0].category === product.category} />)}</div> :
-      <p className="empty-state">{t("No products match these filters.","مفيش منتجات مطابقة للفلاتر.")}</p>)}
+    {!loading && !error && !invalid && (matches.length ? <>
+      <div className="cards catalog-grid home-product-grid" ref={grid} tabIndex={-1} role="group" aria-labelledby="catalog-title">
+        {(useAdPlacement ? matches.slice(0, CATALOG_AD_AFTER) : matches).map(card)}
+      </div>
+      {useAdPlacement && <>
+        <CatalogAdvertisement />
+        <div className="cards catalog-grid home-product-grid" role="group" aria-labelledby="catalog-title">
+          {matches.slice(CATALOG_AD_AFTER).map(card)}
+        </div>
+      </>}
+    </> : <p className="empty-state">{t("No products match these filters.","مفيش منتجات مطابقة للفلاتر.")}</p>)}
     </section>
   </main>;
 }

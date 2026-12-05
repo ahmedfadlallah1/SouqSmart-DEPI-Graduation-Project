@@ -11,6 +11,7 @@ from langgraph.graph import END, START, StateGraph
 from app.agent.memory import get_session, save_turn
 from app.agent.nodes import (compare_named_products, search_catalog, understand_request,
                              write_answer)
+from app.agent.store_quotes import store_quote
 from app.cache import get_cached, make_cache_key, save_cached
 
 
@@ -103,6 +104,11 @@ def answer_message(session_id, message, *, owner=None):
     Only the FIRST message of a conversation is cached. Later messages depend on what was
     said before ("make it Samsung only"), so the same text can need a different answer."""
     session = get_session(session_id)
+    quote = store_quote(message, session)
+    if quote is not None:
+        save_turn(session_id, message, quote, owner=owner)
+        return quote, False
+
     cache_key = make_cache_key(message) if len(session["history"]) == 0 else None
 
     if cache_key:

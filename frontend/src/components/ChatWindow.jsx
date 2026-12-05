@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { deleteChatSession, fetchChatHistory, fetchChatSessions, importChatSessions, sendChatMessage, updateChatSession } from "../api.js";
 import { ConversationDialog, ConversationRow } from "./ConversationActions.jsx";
+import StoreOfferLink from "./StoreOfferLink.jsx";
 import ProductCard from "./ProductCard.jsx";
 import ComparisonTable from "./ComparisonTable.jsx";
 import { addToBasket, Basket, useBasket } from "./Basket.jsx";
@@ -417,15 +418,14 @@ export default function ChatWindow({ userId, focusComposer }) {
               {answer.price_sources?.some(source => source.url?.startsWith("https://")) && <ul className="chat-price-sources" aria-label={t("Price sources","مصادر الأسعار")}>
                 {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
                   <li key={source.name + source.url}>
-                    <a href={source.url} target="_blank" rel="noopener noreferrer">
-                      <bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}
-                      {source.checked_on && <> · <bdi>{date(source.checked_on)}</bdi></>}
-                    </a>
+                    <span><bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}
+                      {source.checked_on && <> · <bdi>{date(source.checked_on)}</bdi></>}</span>
+                    <StoreOfferLink productId={source.product_id} offerId={source.offer_id} url={source.url} placement="chat" compact />
                   </li>)}
               </ul>}
 
               {answer.presentation !== "text" && answer.products?.length > 0 && <div className="cards">
-                {answer.products.map(product => <ProductCard key={product.id} product={product}
+                {answer.products.map(product => <ProductCard key={product.id} product={product} placement="chat"
                   selectedId={basket.items.find(item=>item.category===product.category)?.id} onAdd={() => addToBasket(product)} />)}
               </div>}
               {answer.presentation !== "text" && answer.comparison && <div>

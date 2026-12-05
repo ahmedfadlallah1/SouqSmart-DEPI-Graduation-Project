@@ -26,3 +26,20 @@
 @media(max-width:380px) {
   .site-header:has(.shop-shortcuts) .header-tools {margin-inline-start:auto;}
 }
+
+.store-offer-outbound {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .6rem;
+  align-items: baseline;
+  max-width: 100%;
+}
+.store-offer-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2rem;
+  text-underline-offset: .2em;
+  overflow-wrap: anywhere;
+}
+.store-offer-disclosure { font-size: .78rem; overflow-wrap: anywhere; }
+.chat-price-sources .store-offer-outbound { margin-block: .15rem .4rem; }

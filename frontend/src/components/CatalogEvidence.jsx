@@ -1,4 +1,6 @@
 import { usePrefs } from "../preferences.jsx";
+import StoreOfferLink from "./StoreOfferLink.jsx";
+import { verifiedPrice } from "../catalogOffer.mjs";
 import ProductOffer from "./ProductOffer.jsx";
 
 function localNote(note, ar) {
@@ -7,7 +9,7 @@ function localNote(note, ar) {
   return ar ? localized || en : en;
 }
 
-export default function CatalogEvidence({ product }) {
+export default function CatalogEvidence({ product, placement = "product_details" }) {
   const { t, ar, date } = usePrefs();
   const source = (url, label) => url?.startsWith("https://")
     ? <a href={url} target="_blank" rel="noopener noreferrer">{label}</a> : null;
@@ -27,10 +29,10 @@ export default function CatalogEvidence({ product }) {
     </li>
     <li>
       <strong>{t("Price and availability","السعر والتوفّر")}</strong>
-      <ProductOffer product={product} />
+      <ProductOffer product={product} showStoreLink={false} />
       {product.price_store && <span className="small">{t("Seller", "المتجر")}: <bdi>{product.price_store}</bdi></span>}
       {localNote(product.price_note, ar) && <span className="small" dir="auto">{localNote(product.price_note, ar)}</span>}
-      {source(product.price_url,t("Open seller listing","افتح صفحة البيع"))}
+      {verifiedPrice(product) != null && <StoreOfferLink productId={product.id} url={product.price_url} placement={placement} compact />}
       {product.price_checked_on && <span className="small">{t("Last checked", "آخر تحقق")}: <bdi>{date(product.price_checked_on)}</bdi></span>}
     </li>
     <li>

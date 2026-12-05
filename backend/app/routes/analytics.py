@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from app import config
 from app.cache import is_cache_available
 from app.monitoring import get_analytics_summary
+from app.store_offers import click_summary
 from app.observability import check_connection as check_langfuse_connection
 from app.observability import get_status as get_langfuse_status
 
@@ -24,7 +25,7 @@ def check_admin_password(x_admin_password: str = Header(default="")):
 @router.get("/analytics", dependencies=[Depends(check_admin_password)])
 def analytics():
     """The numbers shown on the admin dashboard (password protected)."""
-    return get_analytics_summary()
+    return {**get_analytics_summary(), "store_outbound_clicks_30d": click_summary()}
 
 
 @router.get("/monitoring", dependencies=[Depends(check_admin_password)])
@@ -39,7 +40,7 @@ def monitoring():
             "google_login": "configured" if config.GOOGLE_CLIENT_ID and not config.GOOGLE_CLIENT_ID.startswith("your_") else "missing",
         },
         "langfuse": get_langfuse_status(),
-        "analytics": get_analytics_summary(),
+        "analytics": analytics(),
     }
 
 

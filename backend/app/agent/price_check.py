@@ -50,6 +50,7 @@ def focused_price_sources(products, operation):
         except ValueError:
             continue
         sources.append({"name": product["name"], "url": url, "store": product.get("price_store"),
+                        "product_id": product["id"], "offer_id": "catalog",
                         "checked_on": product.get("price_checked_on")})
     return sources
 

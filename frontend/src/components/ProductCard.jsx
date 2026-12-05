@@ -9,7 +9,7 @@ import ProductArtwork, { ProductArtworkCredit } from "./ProductArtwork.jsx";
 
 const highlight = { phones:["Battery","RAM","Camera"], laptops:["Processor","RAM","Storage"], headphones:["Battery life","Noise cancelling"] };
 
-export default function ProductCard({ product, rank, onAdd, selectedId, onCompare, compared = false, compareDisabled = false }) {
+export default function ProductCard({ product, rank, onAdd, selectedId, onCompare, compared = false, compareDisabled = false, placement = "catalog" }) {
   const { t, label, nf, date } = usePrefs();
   const reasonId = useId();
   const noOffer = purchasePrice(product) == null;
@@ -53,13 +53,13 @@ export default function ProductCard({ product, rank, onAdd, selectedId, onCompar
         {product.value_score != null && <span>{t("Value score","تقييم القيمة")} {nf(product.value_score)}</span>}
       </div>
       <h3><bdi>{product.name}</bdi></h3>
-      <ProductOffer product={product} />
+      <ProductOffer product={product} placement={placement} />
       <dl className="product-highlights">{(highlight[product.category] || []).map(key => spec.find(item => item[0] === key)).filter(Boolean).map(row)}</dl>
       <details className="product-details">
         <summary>{t("Details","التفاصيل")}</summary>
         <dl>{spec.map(row)}</dl>
         <ProductArtworkCredit product={product} />
-        <CatalogEvidence product={product} />
+        <CatalogEvidence product={product} placement={placement === "chat" ? "chat" : "product_details"} />
         {product.last_updated && <p className="small">{t("Catalog updated","تحديث الكتالوج")}: {date(product.last_updated)}</p>}
       </details>
     </div>
