@@ -107,3 +107,36 @@ def test_agent_triggers_lookup_but_does_not_store_external_prices_in_history(mon
     assert stages == ["understanding", "catalog", "web_search", "web_verify"]
     stored = get_session("market-test")["turns"][-1]["answer"]["external_search"]
     assert stored == {"status": "expired", "model": "iPhone 13 Pro Max"}
+
+
+def test_wrapped_rows_use_same_exact_model_filter(monkeypatch):
+    seen = []
+
+    def respond(request):
+        if request.url.path.endswith("/search"):
+            return httpx.Response(200, json={"success": True, "data": [PRODUCT]})
+        seen.append(request.url.path)
+        return httpx.Response(200, json={"success": True, "currency": "EGP", "data": [
+            _fixture_listing("Exact", 12000),
+            _fixture_listing("Wrong storage", 9500, variant="256GB"),
+        ]})
+
+    monkeypatch.setattr(live_offers, "_reserve", lambda: True)
+    request = live_offers.model_request("iPhone 13 Pro Max 128GB")
+    with _HTTPX_CLIENT(transport=httpx.MockTransport(respond)) as client:
+        result = live_offers._lookup(client, request, lambda _: None)
+    assert seen == ["/api/v1/partner/products/exact-128/market"]
+    assert [offer["store"] for offer in result["offers"]] == ["Exact"]
+
+
+def test_wrapped_market_foreign_currency_is_not_allowed(monkeypatch):
+    def respond(request):
+        if request.url.path.endswith("/search"):
+            return httpx.Response(200, json={"success": True, "data": {"products": [PRODUCT]}})
+        return httpx.Response(200, json={"success": True, "currency": "USD",
+                                        "data": {"listings": [_fixture_listing("Foreign", 300)]}})
+
+    monkeypatch.setattr(live_offers, "_reserve", lambda: True)
+    with _HTTPX_CLIENT(transport=httpx.MockTransport(respond)) as client:
+        result = live_offers._lookup(client, live_offers.model_request("iPhone 13 Pro Max"), lambda _: None)
+    assert result["status"] == "empty"

@@ -109,16 +109,24 @@ def _fetch(client, path, deadline, params=None):
                 raise ValueError("Market response exceeded limits")
             body.extend(chunk)
         parsed = json.loads(body)
-    if not isinstance(parsed, dict):
+    if not isinstance(parsed, dict) or parsed.get("success") is False:
         raise ValueError("Unexpected market data")
     data = parsed.get("data", parsed)
+    if isinstance(data, list):
+        # Some provider responses wrap rows directly instead of naming the list.
+        return {"rows": data, "currency": parsed.get("currency", "EGP")}
     if not isinstance(data, dict):
         raise ValueError("Unexpected market data envelope")
+    # Keep outer currency metadata in scope; never treat other currencies as EGP.
+    if data is not parsed and "currency" in parsed:
+        if "currency" in data and str(data["currency"]).upper() != str(parsed["currency"]).upper():
+            raise ValueError("Conflicting market currencies")
+        data = {"currency": parsed["currency"], **data}
     return data
 
 
 def _list(data, *keys):
-    for key in keys:
+    for key in (*keys, "rows"):
         if isinstance(data.get(key), list):
             return [row for row in data[key][:60] if isinstance(row, dict)]
     raise ValueError("Unexpected market list")
