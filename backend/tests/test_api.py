@@ -288,3 +288,20 @@ def test_live_source_failure_offers_only_dated_catalog_fallback(client, fake_llm
     assert not unknown["price_sources"] and "45,000" not in unknown["reply"]
     assert "iPhone 15" not in unknown["reply"]
     assert provider_requests == ["/api/v1/partner/search"] * 2
+
+
+@pytest.mark.parametrize("prompt, label, yes, no", [
+    ("Compare prices and noise cancellation of Anker Soundcore Space One and Sony WH-CH520",
+     "Noise cancellation (catalog)", "Anker Soundcore Space One — Yes", "Sony WH-CH520 — No"),
+    ("قارن أسعار وعزل الضوضاء بين Anker Soundcore Space One وSony WH-CH520",
+     "عزل الضوضاء حسب الكتالوج", "Anker Soundcore Space One — موجود", "Sony WH-CH520 — مش موجود"),
+])
+def test_price_and_noise_cancellation_both_answered(client, fake_llm, prompt, label, yes, no):
+    result = send_chat(client, "price-and-anc", prompt)
+    assert result.status_code == 200
+    data = result.json()
+    assert data["presentation"] == "text"
+    assert "4,500" in data["reply"] or "٤٬٥٠٠" in data["reply"]
+    assert label in data["reply"] and yes in data["reply"] and no in data["reply"]
+    assert len(data["price_sources"]) <= 2
+    assert not fake_llm.calls

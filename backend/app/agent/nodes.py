@@ -18,6 +18,9 @@ CATEGORIES_AR = {"phones": "موبايلات", "laptops": "لابتوبات", "h
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٬٫", "01234567890123456789,.")
 
 STOCK = re.compile(r"\b(?:in stock|out of stock|stock status|availability|available to buy)\b|متوفر|متاح للشراء|متاح للطلب|في المخزون|نفد")
+NOISE_CANCELLING = re.compile(
+    r"\b(?:anc|(?:active )?noise[ -]cancel(?:l?ing|l?ation))\b|(?:عزل|الغاء) (?:ال)?ضوضاء|عزل الصوت"
+)
 LIFETIME = re.compile(r"\b(?:lasts? (?:longer|shorter|longest|shortest)|battery life|battery hours)\b|مده (?:ال)?بطاري")
 DIFFERENCE = re.compile(r"\b(?:difference|by how (?:much|many))\b|الفرق|بفرق كام")
 TOTAL = re.compile(r"\b(?:total|combined (?:price|cost)|altogether)\b|اجمالي|مجموع")
@@ -169,6 +172,8 @@ def _measures(question):
         yield "stock", "list"
     if has_battery:
         yield "battery", f"difference_{op}" if DIFFERENCE.search(question) and op in ("min", "max") else op
+    if NOISE_CANCELLING.search(question):
+        yield "noise_cancelling", "list"
     for metric in ("ram", "storage", "camera", "value"):
         if METRICS[metric].search(question):
             yield metric, "max" if metric == "value" else op
@@ -517,6 +522,17 @@ def write_focused_answer(state):
         "storage": ("storage", "التخزين", "أقل سعة تخزين", "أعلى سعة تخزين"),
         "camera": ("camera resolution", "دقة الكاميرا", "أقل دقة كاميرا", "أعلى دقة كاميرا"),
     }
+    if metric == "noise_cancelling":
+        if category != "headphones":
+            return localized(msg, "Noise cancellation isn't listed for this category.",
+                             "عزل الضوضاء مش مسجّل للفئة دي في الكتالوج.")
+        rows = []
+        for product in products:
+            value = product.get("noise_cancelling")
+            status = (("Yes", "موجود") if value == 1 else ("No", "مش موجود")
+                      if value == 0 else ("Not listed", "مش مسجّل"))
+            rows.append(f"{product['name']} — {localized(msg, *status)}")
+        return "\n".join(rows)
     if metric == "value":
         prefs = state["preferences"]
         eligible = rank_products([p for p in products if is_orderable(p)],
@@ -649,9 +665,10 @@ def _render_focused_queries(state):
         else:
             effective_op = operation.removeprefix("difference_")
             reply = write_focused_answer({**state, "products": products, "metric": metric, "operation": effective_op})
-            if len(queries) > 1 and operation == "list" and metric not in ("price", "value"):
+            if (len(queries) > 1 or metric == "noise_cancelling") and operation == "list" and metric not in ("price", "value"):
                 label = {"battery": ("Battery", "البطارية"), "ram": ("RAM", "الرام"),
-                         "storage": ("Storage", "التخزين"), "camera": ("Camera", "الكاميرا")}[metric]
+                         "storage": ("Storage", "التخزين"), "camera": ("Camera", "الكاميرا"),
+                         "noise_cancelling": ("Noise cancellation (catalog)", "عزل الضوضاء حسب الكتالوج")}[metric]
                 reply = f"{localized(msg, *label)}:\n{reply}"
             replies.append(reply)
             if operation.startswith("difference_"):

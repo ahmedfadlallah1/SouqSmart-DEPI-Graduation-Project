@@ -1,3 +1,4 @@
+import { catalogSearchTerms, matchesCatalogSearch } from "../catalogSearch.mjs";
 import { useEffect, useRef, useState } from "react";
 import { fetchProducts, subscribeRetailerPrices } from "../api.js";
 import ProductCard from "../components/ProductCard.jsx";
@@ -103,10 +104,10 @@ export default function IndexPage() {
     return () => { live=false; clearTimeout(timer); unsubscribe(); };
   },[retry]);
 
-  const terms = String(query || "").normalize("NFKC").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  const terms = catalogSearchTerms(query);
   const min = numeric(minimum), max = numeric(maximum);
   const invalid = [min,max].some(n => n != null && (!Number.isFinite(n) || n < 0)) || (min != null && max != null && min > max);
-  const matches = invalid ? [] : products.filter(p => terms.every(term => (p.brand + " " + p.name).normalize("NFKC").toLocaleLowerCase().includes(term)) && (!category || p.category === category) &&
+  const matches = invalid ? [] : products.filter(p => matchesCatalogSearch(p, terms) && (!category || p.category === category) &&
     (!orderableOnly || purchasePrice(p) != null) &&
     (min == null || (verifiedPrice(p) != null && verifiedPrice(p) >= min)) &&
     (max == null || (verifiedPrice(p) != null && verifiedPrice(p) <= max)));
