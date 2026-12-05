@@ -4,11 +4,15 @@ export const chatStages = {
   catalog: ["Checking the SouqSmart catalog…", "سوقي بيفحص كتالوج SouqSmart…"],
   comparing: ["Checking the matching products…", "سوقي بيراجع المنتجات المطلوبة…"],
   recorded_offers: ["Checking recorded store offers…", "سوقي بيراجع العروض المسجّلة…"],
+  web_search: ["Searching the external price source…", "سوقي بيدوّر في مصدر الأسعار الخارجي…"],
+  web_verify: ["Checking exact versions and offer freshness…", "سوقي بيطابق النسخة ويراجع حداثة العروض…"],
   cached: ["Found a saved answer for this request…", "سوقي لقى إجابة محفوظة للطلب ده…"],
   reply: ["Preparing your answer…", "سوقي بيجهّز الإجابة…"],
 };
 
 export const completedChatStages = {
+  web_search: ["External source searched", "اتراجع مصدر الأسعار الخارجي"],
+  web_verify: ["Available offers checked", "اتراجعت العروض المتاحة"],
   understanding: ["Request read", "اتقرا الطلب"],
   catalog: ["Catalog checked", "اتراجع الكتالوج"],
   comparing: ["Matching products checked", "اتراجعت المنتجات المطلوبة"],

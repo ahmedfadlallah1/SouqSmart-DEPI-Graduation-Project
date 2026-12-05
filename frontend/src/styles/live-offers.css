@@ -1,0 +1,10 @@
+.market-results { display:grid; gap:.4rem; margin-block:.45rem .15rem; }
+.market-results a { font-size:.9rem; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.market-results small,.market-expired { font-size:.82rem; color:var(--muted); }
+.market-variants { display:flex; flex-wrap:wrap; gap:.4rem; }
+.market-card { border:1px solid var(--stroke); background:var(--surface); border-radius:.85rem; min-inline-size:0; }
+.market-card header,.market-card li { display:grid; gap:.3rem; padding:.65rem .8rem; overflow-wrap:anywhere; }
+.market-card ul { list-style:none; margin:0; padding:0; }
+.market-card li { border-block-start:1px solid var(--stroke); }
+.market-entry { display:flex; align-items:start; justify-content:space-between; gap:.35rem .8rem; flex-wrap:wrap; }
+.market-amount { color:var(--accent); font-weight:750; }

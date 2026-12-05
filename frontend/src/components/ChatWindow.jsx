@@ -1,3 +1,4 @@
+import LiveOffers from "./LiveOffers.jsx";
 import ChatHistoryResizer, { useHistoryWidth } from "./ChatHistoryResizer.jsx";
 import ChatMessage, { SouqiChatAvatar } from "./ChatMessage.jsx";
 import { chatStages, completedChatStages } from "../chatProgress.mjs";
@@ -431,6 +432,7 @@ export default function ChatWindow({ userId, user, focusComposer }) {
             <ChatMessage role="user" user={user}><MessageText value={message} className="chat-text" /></ChatMessage>
             <ChatMessage role="assistant">
               <MessageText value={answer.reply} className="chat-text" />
+              {answer.external_search && <LiveOffers search={answer.external_search} onChoose={send} busy={loading || loadingHistory} />}
               {answer.price_sources?.some(source => source.url?.startsWith("https://")) && <ul className="chat-price-sources" aria-label={t("Price sources","مصادر الأسعار")}>
                 {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
                   <li key={source.name + source.url}>

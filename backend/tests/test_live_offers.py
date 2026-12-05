@@ -1,0 +1,109 @@
+from datetime import datetime, timedelta, timezone
+
+import httpx
+
+from app.agent import live_offers
+from app.agent.memory import get_session
+from app.agent.agent import answer_message
+
+
+def _fixture_listing(store, price, *, variant="128GB", age=1, shipping=None, condition="new", **others):
+    return {
+        "retailer": store, "title": f"Apple iPhone 13 Pro Max {variant}",
+        "price": price, "in_stock": True, "shipping_egp": shipping,
+        "last_seen": (datetime.now(timezone.utc) - timedelta(hours=age)).isoformat(),
+        "link": "https://pricelens.store/api/v1/affiliate/go/" + store.lower().replace(" ", "-") + "?k=demo",
+        "condition": condition, **others,
+    }
+
+
+_HTTPX_CLIENT = httpx.Client
+
+
+def _mock_lookup(monkeypatch, products, offers, *, status_code=200):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        if request.url.path.endswith("/search"):
+            return httpx.Response(status_code, json={"products": products})
+        return httpx.Response(200, json={"currency": "EGP", "offers": offers})
+
+    monkeypatch.setenv("SOUQSMART_PRICELENS_API_KEY", "demo-test-key")
+    monkeypatch.setenv("SOUQSMART_PRICELENS_LICENSED", "1")
+    monkeypatch.setattr(live_offers, "_reserve", lambda: True)
+    monkeypatch.setattr(live_offers.httpx, "Client",
+                        lambda **kwargs: _HTTPX_CLIENT(**kwargs, transport=httpx.MockTransport(respond)))
+    return requests
+
+
+PRODUCT = {"id":"exact-128", "title":"Apple iPhone 13 Pro Max 128GB"}
+
+
+def test_approval_flag_and_key_are_both_required_for_network(monkeypatch):
+    monkeypatch.setenv("SOUQSMART_PRICELENS_LICENSED", "0")
+    monkeypatch.setenv("SOUQSMART_PRICELENS_API_KEY", "demo-test-key")
+    is_called = []
+    monkeypatch.setattr(live_offers.httpx, "Client", lambda **_: is_called.append(True))
+    request = live_offers.model_request("عايز أرخص ايفون ١٣ بروماكس ١٢٨ جيجا للبيع")
+    result = live_offers.search_live_offers(request)
+    assert result["status"] == "disabled" and "google.com/search" in result["manual_url"]
+    assert not is_called
+
+
+def test_compares_only_exact_recent_in_stock_offers_and_uses_shipping(monkeypatch):
+    listings = [
+        _fixture_listing("Shop A", 10000, shipping=300),
+        _fixture_listing("Shop B", 10200, shipping=0),
+        _fixture_listing("Wrong variant", 9700, variant="256GB"),
+        _fixture_listing("Expired", 9500, age=25),
+        _fixture_listing("Out", 9000) | {"in_stock": False},
+        _fixture_listing("Unspecified", 8000, condition=None),
+        _fixture_listing("Conditional", 7000, requires_coupon=True),
+        _fixture_listing("Forged host", 6000) | {"link":"https://pricelens.store.bad.test/shop"},
+        _fixture_listing("Renamed wrong model", 4000) | {"title":"iPhone 16 Pro Max 128GB"},
+        _fixture_listing("Not device", 3000) | {"title":"iPhone 13 Pro Max 128GB screen protector"},
+        _fixture_listing("Bad currency", 300) | {"currency":"USD"},
+        _fixture_listing("Missing identity", 100) | {"title":""},
+        _fixture_listing("Used", 1500, condition="Used"),
+    ]
+    requests = _mock_lookup(monkeypatch, [PRODUCT, {"id":"wrong","title":"Apple iPhone 16 128GB"}], listings)
+    report = []
+    result = live_offers.search_live_offers(live_offers.model_request(
+        "Email demo@example.test · أرخص آيفون ١٣ برو ماكس ١٢٨ جيجا"), report.append)
+    assert report == ["web_search", "web_verify"]
+    assert result["ranking"] == "total"
+    assert [o["store"] for o in result["offers"]] == ["Shop B", "Shop A", "Conditional", "Unspecified"]
+    assert result["offers"][2]["conditional"] and result["offers"][3]["condition"] is None
+    assert len(requests) == 2
+    assert requests[0].url.params.get("q") == "iPhone 13 Pro Max 128GB"
+    assert requests[1].url.path == "/api/v1/partner/products/exact-128/market"
+    assert result["offers"][0]["url"].endswith("?k=demo")
+
+
+def test_asks_for_capacity_and_does_not_call_market_for_ambiguous_variants(monkeypatch):
+    requests = _mock_lookup(monkeypatch, [PRODUCT, {"id":"exact-256","title":"iPhone 13 Pro Max 256GB"}], [])
+    report = []
+    result = live_offers.search_live_offers(live_offers.model_request("ارخص ايفون 13 بروماكس"), report.append)
+    assert result["status"] == "ambiguous" and result["variants"] == ["128 GB", "256 GB"]
+    assert len(requests) == 1 and report == ["web_search"]
+
+
+def test_empty_mismatch_and_provider_rate_limit_return_different_status(monkeypatch):
+    request = live_offers.model_request("iPhone 13 Pro Max")
+    no_match = _mock_lookup(monkeypatch, [{"id":"wrong","title":"iPhone 16 128GB"}], [])
+    assert live_offers.search_live_offers(request)["status"] == "empty" and len(no_match) == 1
+    _mock_lookup(monkeypatch, [], [], status_code=429)
+    assert live_offers.search_live_offers(request)["status"] == "unavailable"
+
+
+def test_agent_triggers_lookup_but_does_not_store_external_prices_in_history(monkeypatch):
+    _mock_lookup(monkeypatch, [PRODUCT], [_fixture_listing("Shop A", 10000), _fixture_listing("Shop B", 10500)])
+    stages = []
+    result, cached = answer_message("market-test", "تقدر تبحثلي عن ارخص ايفون 13 بروماكس 128 جيجا", progress=stages.append)
+    assert not cached and result["external_search"]["status"] == "results"
+    assert result["external_search"]["ranking"] == "item"
+    assert result["products"] == [] and result["price_sources"] == []
+    assert stages == ["understanding", "catalog", "web_search", "web_verify"]
+    stored = get_session("market-test")["turns"][-1]["answer"]["external_search"]
+    assert stored == {"status": "expired", "model": "iPhone 13 Pro Max"}

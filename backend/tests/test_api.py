@@ -224,7 +224,7 @@ def test_stream_reports_real_stages_and_saves_one_turn_for_missing_model(client,
     events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
     assert events[:-1] == [{"type": "progress", "stage": stage} for stage in ("understanding", "catalog")]
     result = events[-1]["answer"]
-    assert "13 بروماكس" in result["reply"] and "مش مفعّل" in result["reply"]
+    assert "iPhone 13 Pro Max" in result["reply"] and "مش مفعّل" in result["reply"]
     assert "iPhone 16" not in result["reply"]
     assert result["products"] == [] and result["price_sources"] == []
     assert len(client.get("/api/v1/chat/outside-catalog").json()["turns"]) == 1

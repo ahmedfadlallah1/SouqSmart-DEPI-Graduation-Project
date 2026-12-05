@@ -3,7 +3,7 @@ import json
 import re
 from decimal import Decimal
 
-from app.agent import llm
+from app.agent import llm, live_offers
 from app.agent.model_identity import has_explicit_model, requested_models
 from app.agent.prompts import UNDERSTAND_PROMPT
 from app.agent.price_check import catalog_price, find_unknown_prices, focused_price_sources, with_catalog_price
@@ -239,10 +239,41 @@ def report_progress(state, stage):
         callback(stage)
 
 
+def external_lookup_answer(state, request):
+    msg = state["user_message"]
+    result = live_offers.search_live_offers(request, state.get("progress"))
+    status = result["status"]
+    english, arabic = {
+        "disabled": (f"I couldn't find a matching offer for {request.title} in the catalog. Live web search is not enabled, so I can't verify a current price.",
+                     f"ملقتش عرض مطابق لـ «{request.title}» في الكتالوج. البحث الخارجي مش مفعّل، فمقدرش أأكد سعر حالي."),
+        "unavailable": ("The external price source didn't respond. No current price was verified. Try again later, or search manually.",
+                        "مصدر الأسعار الخارجي مردّش. مفيش سعر حالي اتأكد. جرّب تاني بعد شوية أو ابحث يدويًا."),
+        "ambiguous": ("I found more than one version. Which exact version do you want to compare?",
+                      "لقيت أكتر من نسخة. اختار النسخة اللي تقصدها عشان ما نقارنش نسخ مختلفة."),
+        "empty": ("I checked the external price source but didn't find an in-stock offer that matched the exact model and version with a recent price.",
+                  "راجعت مصدر الأسعار الخارجي، بس ملقتش عرض متاح بنفس الموديل والنسخة وسعره متراجع قريب."),
+        "results": ("Here are the offers found through PriceLens for that exact version. Check the final price at the store.",
+                    "دي العروض اللي لقيتها لنفس النسخة من PriceLens. اتأكد من السعر النهائي عند المتجر."),
+    }[status]
+    return {"intent": "other", "presentation": "text", "reply": localized(msg, english, arabic),
+            "external_search": result, "preferences": state["preferences"]}
+
+
 def understand_request(state):
     msg = state["user_message"]
     saved = state["preferences"]
     question = normalize_question(msg)
+    history = state.get("history", [])
+    if len(history) >= 2 and history[-1].get("role") == "assistant" and (
+            "more than one version" in history[-1].get("content", "")
+            or "أكتر من نسخة" in history[-1].get("content", "")):
+        previous = live_offers.model_request(history[-2].get("content", ""))
+        size, band, ram = live_offers._variant(msg)
+        if previous and len(size) == 1 and len(band) <= 1 and len(msg) <= 40 and not has_explicit_model(msg):
+            variant = " ".join(x for x in (previous.title, f"{next(iter(size))} GB", next(iter(band), ""),
+                        f"{ram} GB RAM" if ram else "") if x)
+            if model := live_offers.model_request(variant):
+                return external_lookup_answer(state, model)
     metric, operation = requested_measure(msg)
     named_comparison = bool(COMPARISON_WORDS.search(msg))
     price_question = bool(metric == "price" or re.search(r"\bhow much\b|بكام|بكم", question))
@@ -251,6 +282,10 @@ def understand_request(state):
         report_progress(state, "catalog")
         catalog = search_products()
         missing, exact = requested_models(msg, catalog) if has_model else ([], [])
+        shopper_model = live_offers.model_request(msg) if has_model else None
+        if shopper_model and (missing and live_offers.market_requested(msg)
+                              or exact and live_offers.configured() and live_offers.explicitly_external(msg)):
+            return external_lookup_answer(state, shopper_model)
         if missing:
             models = "، ".join(missing) if ar(msg) else ", ".join(missing)
             return {"intent": "other", "presentation": "text", "preferences": saved, "reply": localized(

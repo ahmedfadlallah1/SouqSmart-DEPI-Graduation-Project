@@ -39,7 +39,13 @@ def save_turn(session_id, user_message, result, *, owner=None, preserve_product_
             {"role": "user", "content": user_message},
             {"role": "assistant", "content": result["reply"]},
         ])[-MAX_CONTEXT_MESSAGES:]
-        session["turns"].append({"message": user_message, "answer": visible_answer(result)})
+        saved_answer = visible_answer(result)
+        if result.get("external_search", {}).get("status") == "results":
+            # External offers and tracked links expire; never persist them as catalog facts.
+            saved_answer = {**saved_answer, "external_search": {
+                "status": "expired", "model": result["external_search"]["model"],
+            }}
+        session["turns"].append({"message": user_message, "answer": saved_answer})
         session["preferences"] = result["preferences"]
         if not preserve_product_scope and result["products"] and result["intent"] in ("compare", "recommend"):
             session["product_ids"] = [p["id"] for p in result["products"]]
