@@ -29,3 +29,25 @@ export function boundView(view, frame, media) {
   const limitY = Math.max(0, (scaled.height * view.scale - frame.height) / 2);
   return {scale: view.scale, x: clamp(view.x, -limitX, limitX), y: clamp(view.y, -limitY, limitY)};
 }
+
+
+export function hoverLens(frame, pixels, pointer) {
+  if (![frame.width, frame.height, pixels.width, pixels.height].every(n => Number.isFinite(n) && n > 0))
+    return null;
+  const image = containSize(frame.width, frame.height, pixels.width, pixels.height);
+  const left = (frame.width - image.width) / 2;
+  const top = (frame.height - image.height) / 2;
+  const size = Math.min(150, image.width * 0.6, image.height * 0.65);
+  // Allow optical-style scaling even when the only approved asset is a small preview.
+  const scale = Math.min(2.5, Math.max(1.5, pixels.width / image.width));
+  const imageWidth = image.width * scale;
+  const imageHeight = image.height * scale;
+  return {
+    size,
+    x: clamp(pointer.x - size / 2, 0, frame.width - size),
+    y: clamp(pointer.y - size / 2, 0, frame.height - size),
+    imageWidth, imageHeight,
+    bgX: clamp((pointer.x - left) * scale - size / 2, 0, imageWidth - size),
+    bgY: clamp((pointer.y - top) * scale - size / 2, 0, imageHeight - size),
+  };
+}

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
 import Icon from "./Icon.jsx";
-import { boundView, clamp, containSize, gestureCenter, gestureDistance, zoomAt } from "./galleryGeometry.mjs";
+import { boundView, clamp, containSize, gestureCenter, gestureDistance, hoverLens, zoomAt } from "./galleryGeometry.mjs";
 import "../styles/product-gallery.css";
 
 const neutral = {scale: 1, x: 0, y: 0};
@@ -19,11 +19,6 @@ function pixelHeight(entry) {
   return Number(entry?.height) || 0;
 }
 
-function canEnlarge(entry) {
-  return !!source(entry) && Math.max(pixelWidth(entry), pixelHeight(entry)) >= 1000
-    && Math.min(pixelWidth(entry), pixelHeight(entry)) >= 400;
-}
-
 export default function ProductGallery({ product, media = [] }) {
   const { t, ar, nf } = usePrefs();
   const titleId = useId();
@@ -36,12 +31,20 @@ export default function ProductGallery({ product, media = [] }) {
   const [failedPreview, setFailedPreview] = useState(null);
   const dialog = useRef(null);
   const trigger = useRef(null);
+  const preview = useRef(null);
   const frame = useRef(null);
   const closeButton = useRef(null);
   const closeTouch = useRef(null);
   const pointerMap = useRef(new Map());
   const gesture = useRef(null);
   const current = valid[index] || valid[0];
+  const largeSource = source(current);
+  const displaySource = largeSource && failedLarge !== largeSource ? largeSource : current?.src;
+  const zoomable = Boolean(displaySource);
+  const mediaSize = () => ({
+    width: preview.current?.naturalWidth || pixelWidth(current) || 1,
+    height: preview.current?.naturalHeight || pixelHeight(current) || 1,
+  });
   const latestView = useRef(view);
 
   useEffect(() => {
@@ -60,8 +63,7 @@ export default function ProductGallery({ product, media = [] }) {
 
   function changeView(next) {
     const bounds = frame.current?.getBoundingClientRect();
-    const mediaSize = {width: pixelWidth(current) || 1, height: pixelHeight(current) || 1};
-    latestView.current = bounds?.width && bounds.height ? boundView(next, bounds, mediaSize) : next;
+    latestView.current = bounds?.width && bounds.height ? boundView(next, bounds, mediaSize()) : next;
     setView(latestView.current);
   }
 
@@ -75,13 +77,13 @@ export default function ProductGallery({ product, media = [] }) {
     changeView(neutral);
   }
 
-  const zoomable = canEnlarge(current) && failedLarge !== source(current);
   function maxScale() {
     const r = frame.current?.getBoundingClientRect();
     if (!zoomable || !r?.width || !r.height) return 1;
-    const width = pixelWidth(current), height = pixelHeight(current);
-    const contained = containSize(r.width, r.height, width, height);
-    return Math.max(1, Math.min(4, width / contained.width));
+    const dimensions = mediaSize();
+    const contained = containSize(r.width, r.height, dimensions.width, dimensions.height);
+    const nativeWidth = displaySource === largeSource ? pixelWidth(current) : dimensions.width;
+    return clamp(nativeWidth / contained.width, 2, 4);
   }
 
   function zoomButton(delta) {
@@ -91,20 +93,16 @@ export default function ProductGallery({ product, media = [] }) {
   }
 
   function inspect(event) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const width = pixelWidth(current), height = pixelHeight(current);
-    if (event.pointerType === "touch" || !zoomable || !rect.width || !rect.height || !width || !height) return;
-    const image = containSize(rect.width, rect.height, width, height);
-    if (width < image.width * 1.5 || height < image.height * 1.5) return setLens(null);
-    const left = (rect.width - image.width) / 2, top = (rect.height - image.height) / 2;
-    const x = event.clientX - rect.left, y = event.clientY - rect.top;
-    if (x < left || x > left + image.width || y < top || y > top + image.height) return setLens(null);
-    const size = Math.min(150, image.width * 0.48, image.height * 0.75);
-    const magnification = Math.min(2.5, width / image.width, height / image.height);
-    setLens({size, x: clamp(x - size / 2, left, left + image.width - size), y: clamp(y - size / 2, top, top + image.height - size),
-      imageWidth: image.width * magnification, imageHeight: image.height * magnification,
-      bgX: clamp((x - left) * magnification - size / 2, 0, image.width * magnification - size),
-      bgY: clamp((y - top) * magnification - size / 2, 0, image.height * magnification - size)});
+    if (event.pointerType === "touch" || !preview.current?.naturalWidth) return;
+    const button = event.currentTarget;
+    const rect = button.getBoundingClientRect();
+    const dimensions = mediaSize();
+    if (displaySource === largeSource && pixelWidth(current) && pixelHeight(current)) {
+      dimensions.width = pixelWidth(current);
+      dimensions.height = pixelHeight(current);
+    }
+    setLens(hoverLens({width: button.clientWidth, height: button.clientHeight}, dimensions,
+      {x: event.clientX - rect.left - button.clientLeft, y: event.clientY - rect.top - button.clientTop}));
   }
 
   function point(event) {
@@ -204,12 +202,12 @@ export default function ProductGallery({ product, media = [] }) {
   return <section className="product-gallery" aria-label={t("Product images", "صور المنتج")}>
     <figure className="gallery-figure">
       <button type="button" className="gallery-main-image" ref={trigger}
-        onPointerMove={inspect} onPointerLeave={() => setLens(null)}
+        onPointerEnter={inspect} onPointerMove={inspect} onPointerLeave={() => setLens(null)}
         aria-label={t("Open product image viewer","افتح صورة المنتج بملء الشاشة")}
         onClick={() => {setLens(null); setOpen(true);}}>
-        <img src={current.src} alt={pictureLabel} className="gallery-preview" fetchPriority="high"
+        <img ref={preview} src={current.src} alt={pictureLabel} className="gallery-preview" fetchPriority="high"
           decoding="async" draggable="false" referrerPolicy="no-referrer"
-          onError={() => setFailedPreview(current.src)} />
+          onError={() => {setFailedPreview(current.src); setLens(null);}} />
         <span className="gallery-expand" aria-hidden="true">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
             <path d="M15 3h6v6M9 21H3v-6M21 3l-6 6M3 21l6-6"/>
@@ -217,8 +215,11 @@ export default function ProductGallery({ product, media = [] }) {
         </span>
         {lens && <span className="gallery-lens" aria-hidden="true"
           style={{width: lens.size, height: lens.size, left: lens.x, top: lens.y}}>
-          <img src={source(current)} alt="" referrerPolicy="no-referrer"
-            onError={() => {setFailedLarge(source(current)); setLens(null);}}
+          <img src={displaySource} alt="" referrerPolicy="no-referrer"
+            onError={() => {
+              if (displaySource === largeSource) setFailedLarge(largeSource);
+              else setLens(null);
+            }}
             style={{width: lens.imageWidth, height: lens.imageHeight, left: -lens.bgX, top: -lens.bgY}} />
         </span>}
       </button>
@@ -251,7 +252,7 @@ export default function ProductGallery({ product, media = [] }) {
         </header>
         <div className="gallery-dialog-frame" ref={frame} onPointerDown={startPointer} onPointerMove={movePointer}
           onPointerUp={endPointer} onPointerCancel={(event) => endPointer(event, true)}>
-          <img src={failedLarge !== source(current) && source(current) ? source(current) : current.src}
+          <img src={displaySource}
             alt={pictureLabel} draggable="false" referrerPolicy="no-referrer"
             className="gallery-dialog-photo"
             onError={() => {
