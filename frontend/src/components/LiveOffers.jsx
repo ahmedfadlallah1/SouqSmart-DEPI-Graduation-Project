@@ -1,5 +1,16 @@
 import { usePrefs } from "../preferences.jsx";
+import { merchantMark } from "./merchantMark.mjs";
 import "../styles/live-offers.css";
+
+function MerchantMark({ store }) {
+  const asset = merchantMark(store);
+  return <span className="market-mark" aria-hidden="true">
+    {asset ? <img src={import.meta.env.BASE_URL + "merchant-marks/" + asset} alt="" width="42" height="42" />
+      : <svg viewBox="0 0 24 24" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+        <path d="M4 10v10h16V10M3 10l2-5h14l2 5H3Zm7 10v-6h4v6" />
+      </svg>}
+  </span>;
+}
 
 export default function LiveOffers({ search, onChoose, busy }) {
   const { t, price, date } = usePrefs();
@@ -19,7 +30,8 @@ export default function LiveOffers({ search, onChoose, busy }) {
       </div>
     </>}
     {search.status === "results" && Array.isArray(search.offers) && <div className="market-card">
-      <header>
+      <header className="market-header">
+        <span className="market-kicker">{t("Store offers", "عروض المتاجر")}</span>
         <strong>{queryName}</strong>
         {search.ranking && <small>{search.ranking === "total"
           ? t("Comparable new offers ranked by price including shipping.", "ترتيب العروض الجديدة المتكافئة شامل الشحن.")
@@ -28,18 +40,26 @@ export default function LiveOffers({ search, onChoose, busy }) {
       <ul>
         {search.offers.map(offer => <li key={offer.url}>
           <div className="market-entry">
-            <bdi><strong>{offer.store}</strong>{offer.seller && <> · {offer.seller}</>}</bdi>
+            <div className="market-merchant">
+              <MerchantMark store={offer.store} />
+              <div>
+                <strong><bdi>{offer.store}</bdi></strong>
+                {offer.seller && offer.seller !== offer.store && <small><bdi>{offer.seller}</bdi></small>}
+              </div>
+            </div>
             <bdi className="market-amount">{price(offer.price)}</bdi>
           </div>
-          <small>{t("In stock at last check", "متاح وقت آخر تحقق")}
-            {" · "}<bdi>{date(offer.checked_at, true)} UTC</bdi></small>
-          <small>{t("Shipping:", "الشحن:")} <bdi>{offer.shipping == null
-            ? t("Unknown", "غير معروف") : price(offer.shipping)}</bdi></small>
-          {offer.total != null && <small>{t("Total:", "الإجمالي:")} <bdi>{price(offer.total)}</bdi></small>}
+          <div className="market-facts">
+            <span className="market-stock">{t("In stock at last check", "متاح وقت آخر تحقق")}</span>
+            <span>{t("Shipping:", "الشحن:")} <bdi>{offer.shipping == null
+              ? t("Unknown", "غير معروف") : price(offer.shipping)}</bdi></span>
+            {offer.total != null && <span>{t("Total:", "الإجمالي:")} <bdi>{price(offer.total)}</bdi></span>}
+          </div>
+          <small>{t("Checked:", "آخر تحقق:")} <bdi>{date(offer.checked_at, true)} UTC</bdi></small>
           {!offer.condition && <small>{t("Item condition not confirmed · not ranked", "حالة الجهاز غير مؤكدة · خارج الترتيب")}</small>}
           {offer.conditional && <small>{t("Conditional price · not ranked", "السعر مشروط · خارج الترتيب")}{offer.terms && <> · <bdi>{offer.terms}</bdi></>}</small>}
-          <a href={offer.url} target="_blank" rel="noopener noreferrer">
-            {t("View offer", "شوف العرض")}</a>
+          <a className="market-cta" href={offer.url} target="_blank" rel="noopener noreferrer">
+            {t("View offer", "شوف العرض")}<span aria-hidden="true">↗</span></a>
         </li>)}
       </ul>
       <footer className="market-source">
