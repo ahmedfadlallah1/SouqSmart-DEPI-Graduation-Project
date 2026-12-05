@@ -97,6 +97,15 @@ def create_tables(connection):
     for column in PRODUCT_EVIDENCE_COLUMNS:
         if column not in product_columns:
             connection.execute(f'ALTER TABLE products ADD COLUMN {column} TEXT')
+    if 'price_feed_updated_at' not in product_columns:
+        connection.execute('ALTER TABLE products ADD COLUMN price_feed_updated_at TEXT')
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS retailer_price_cursors (
+            product_id INTEGER PRIMARY KEY,
+            observed_at INTEGER NOT NULL,
+            received_at INTEGER NOT NULL
+        )
+    """)
     connection.execute('CREATE TABLE IF NOT EXISTS chat_sessions (id TEXT PRIMARY KEY, state TEXT NOT NULL)')
     connection.execute("""
         CREATE TABLE IF NOT EXISTS chat_session_index (

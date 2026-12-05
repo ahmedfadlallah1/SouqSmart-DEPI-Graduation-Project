@@ -148,6 +148,8 @@ def insert_products(connection, products):
     fields = ", ".join(PRODUCT_COLUMNS)
     parameters = ", ".join(":" + field for field in PRODUCT_COLUMNS)
     updates = ", ".join(field + "=excluded." + field for field in PRODUCT_COLUMNS if field != "name")
+    # Explicit CSV refresh replaces evidence; don't carry forward a feed provenance badge.
+    updates += ", price_feed_updated_at=NULL"
     with connection:
         connection.executemany(
             f"INSERT INTO products ({fields}) VALUES ({parameters}) "

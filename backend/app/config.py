@@ -57,3 +57,6 @@ LANGFUSE_ENABLED = bool(LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY)
 # Optional catalog offers and individually approved store destinations. Neither is a live feed.
 SOUQSMART_VERIFIED_OFFERS_JSON = os.getenv("SOUQSMART_VERIFIED_OFFERS_JSON") or "[]"
 SOUQSMART_AFFILIATE_LINKS_JSON = os.getenv("SOUQSMART_AFFILIATE_LINKS_JSON") or "{}"
+
+# Off until a merchant has approved sending price data for the mapped listing.
+SOUQSMART_RETAILER_WEBHOOKS_JSON = os.getenv("SOUQSMART_RETAILER_WEBHOOKS_JSON") or "{}"

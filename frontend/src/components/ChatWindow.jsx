@@ -419,7 +419,7 @@ export default function ChatWindow({ userId, focusComposer }) {
                 {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
                   <li key={source.name + source.url}>
                     <span><bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}
-                      {source.checked_on && <> · <bdi>{date(source.checked_on)}</bdi></>}</span>
+                      {source.checked_on && <> · <bdi>{date(source.checked_on, source.checked_on.includes("T"))}</bdi></>}</span>
                     <StoreOfferLink productId={source.product_id} offerId={source.offer_id} url={source.url} placement="chat" compact />
                   </li>)}
               </ul>}

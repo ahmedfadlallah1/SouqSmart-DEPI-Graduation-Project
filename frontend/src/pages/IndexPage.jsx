@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchProducts } from "../api.js";
+import { fetchProducts, subscribeRetailerPrices } from "../api.js";
 import ProductCard from "../components/ProductCard.jsx";
 import CatalogComparison from "../components/CatalogComparison.jsx";
 import CatalogAdvertisement, { hasCatalogAdvertisement } from "../components/CatalogAdvertisement.jsx";
@@ -96,7 +96,11 @@ export default function IndexPage() {
       }
     }
     run(0);
-    return () => { live=false; clearTimeout(timer); };
+    const unsubscribe = subscribeRetailerPrices(() => {
+      fetchProducts().then(data => { if (live) { setProducts(data); setError(null); }
+      }).catch(() => {});
+    });
+    return () => { live=false; clearTimeout(timer); unsubscribe(); };
   },[retry]);
 
   const terms = String(query || "").normalize("NFKC").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -135,7 +139,6 @@ export default function IndexPage() {
     <section className="home-categories" aria-labelledby="category-title">
       <div className="home-categories-heading">
         <h2 id="category-title">{t("Shop by category","تسوّق حسب الفئة")}</h2>
-        <Souqi />
       </div>
       <div className="home-category-grid">
         {categories.map(({key,icon,file,en,ar}) => <button type="button" key={key} aria-pressed={category===key}
@@ -148,6 +151,7 @@ export default function IndexPage() {
         </button>)}
       </div>
     </section>
+    <Souqi />
     <section className="home-results" ref={results} tabIndex={-1} aria-labelledby="catalog-title">
       <div className="home-results-heading">
         <h2 id="catalog-title">{t("Products","المنتجات")}</h2>

@@ -25,7 +25,7 @@ export function PurchaseNote({ product, id }) {
 }
 
 export default function ProductOffer({ product, placement = "catalog", showStoreLink = true }) {
-  const { t, price } = usePrefs();
+  const { t, price, date } = usePrefs();
   const amount = verifiedPrice(product);
   return <div className="product-offer">
     <div className="price-row">
@@ -33,6 +33,7 @@ export default function ProductOffer({ product, placement = "catalog", showStore
       {amount != null && <span className="status-chip ok">{t("Verified price", "سعر موثّق")}</span>}
     </div>
     <StockLabel product={product} />
+    {product.price_feed_updated_at && <small className="product-price-updated">{t("Retailer updated", "تحديث من المتجر")}: <bdi>{date(product.price_feed_updated_at,true)} UTC</bdi></small>}
     {showStoreLink && amount != null && <StoreOfferLink productId={product.id} url={product.price_url} placement={placement} compact />}
   </div>;
 }

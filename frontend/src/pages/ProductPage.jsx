@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchProductDetails } from "../api.js";
+import { fetchProductDetails, subscribeRetailerPrices } from "../api.js";
 import { verifiedPrice, stockStatus } from "../catalogOffer.mjs";
 import CatalogEvidence from "../components/CatalogEvidence.jsx";
 import ProductGallery from "../components/ProductGallery.jsx";
@@ -12,7 +12,8 @@ function RetailerPrice({ product, offer, children }) {
   const { t, price, date, ar } = usePrefs();
   const rawAmount = offer ? offer.price_egp : verifiedPrice(product);
   const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? rawAmount : null;
-  const checked = offer?.checked_on ?? product.price_checked_on;
+  const byFeed = offer?.updated_by_feed ?? Boolean(product.price_feed_updated_at);
+  const checked = offer?.checked_on ?? product.price_feed_updated_at ?? product.price_checked_on;
   const store = offer?.store ?? product.price_store;
   const stock = offer?.stock ?? stockStatus(product);
   const checkedWithSource = Boolean(checked && store && (offer?.url || product.price_url));
@@ -32,7 +33,7 @@ function RetailerPrice({ product, offer, children }) {
     {(store || checked || offer) && <dl className="detail-merchant-facts">
       {store && <div><dt>{t("Price source","مصدر السعر")}</dt><dd><bdi>{store}</bdi></dd></div>}
       {offer?.seller && <div><dt>{t("Seller","البائع")}</dt><dd><bdi>{offer.seller}</bdi></dd></div>}
-      {checked && <div><dt>{t("Last verified","آخر تحقق")}</dt><dd><bdi>{date(checked)}</bdi></dd></div>}
+      {checked && <div><dt>{byFeed ? t("Last update from retailer","آخر تحديث من المتجر") : t("Last verified","آخر تحقق")}</dt><dd><bdi>{date(checked, byFeed)}{byFeed ? " UTC" : ""}</bdi></dd></div>}
       {offer && <div><dt>{t("Shipping","الشحن")}</dt><dd><bdi>{offer.shipping_egp == null
         ? t("Not confirmed","غير مؤكد") : offer.shipping_egp === 0 ? t("Free","مجاني") : price(offer.shipping_egp)}</bdi></dd></div>}
     </dl>}
@@ -77,7 +78,12 @@ export default function ProductPage({ id }) {
       clearTimeout(timer);
       if (!controller.signal.aborted) setState({ status: problem.status === 404 ? "missing" : "error" });
     });
-    return () => { clearTimeout(timer); controller.abort(); };
+    const unsubscribe = subscribeRetailerPrices(() => {
+      fetchProductDetails(id, controller.signal).then(data => {
+        if (!controller.signal.aborted && data?.product?.id === id) setState({status:"ready", data});
+      }).catch(() => {});
+    });
+    return () => { clearTimeout(timer); controller.abort(); unsubscribe(); };
   }, [id, retry]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [id]);
   const data = state.data;
@@ -88,7 +94,7 @@ export default function ProductPage({ id }) {
     const previous = document.title;
     document.title = product.name + " | SouqSmart";
     return () => { document.title = previous; };
-  }, [product]);
+  }, [product?.name]);
   const offers = data?.offers ?? [];
   const offer = offers.find(item => item.id === data?.primary_offer_id);
   const media = product ? getProductGalleryMedia(product) : [];

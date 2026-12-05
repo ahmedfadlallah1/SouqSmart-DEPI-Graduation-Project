@@ -43,3 +43,9 @@
 }
 .store-offer-disclosure { font-size: .78rem; overflow-wrap: anywhere; }
 .chat-price-sources .store-offer-outbound { margin-block: .15rem .4rem; }
+
+.product-price-updated {
+  color: var(--muted);
+  display: block;
+  font-size: .78rem;
+}

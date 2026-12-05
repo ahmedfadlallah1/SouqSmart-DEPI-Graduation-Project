@@ -3,6 +3,7 @@ import json
 import logging
 import re
 from contextlib import closing
+from decimal import Decimal
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from urllib.parse import parse_qsl, urlsplit
@@ -45,7 +46,10 @@ def _checked_on(value):
 
 
 def _money(value, *, allow_zero=False):
-    return type(value) is int and (0 if allow_zero else 1) <= value <= 100_000_000
+    if type(value) not in (int, float) or not (0 if allow_zero else 0.01) <= value <= 100_000_000:
+        return False
+    cents = Decimal(str(value)) * 100
+    return cents == cents.to_integral_value()
 
 
 def _default_offer(product):
@@ -59,7 +63,8 @@ def _default_offer(product):
     return {"id": "catalog", "product_id": product["id"], "store": store, "seller": seller if sep else "",
             "url": url, "price_egp": price if confirmed_price else None, "shipping_egp": None, "variant": product.get("spec_variant"),
             "stock": product.get("stock_status") or "unknown", "condition": "new", "terms": "",
-            "checked_on": product.get("price_checked_on")}
+            "checked_on": product.get("price_feed_updated_at") or product.get("price_checked_on"),
+            "updated_by_feed": bool(product.get("price_feed_updated_at"))}
 
 
 def offers_for(product):

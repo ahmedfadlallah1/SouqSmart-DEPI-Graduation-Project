@@ -51,7 +51,7 @@ def focused_price_sources(products, operation):
             continue
         sources.append({"name": product["name"], "url": url, "store": product.get("price_store"),
                         "product_id": product["id"], "offer_id": "catalog",
-                        "checked_on": product.get("price_checked_on")})
+                        "checked_on": product.get("price_feed_updated_at") or product.get("price_checked_on")})
     return sources
 
 

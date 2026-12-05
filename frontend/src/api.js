@@ -110,3 +110,59 @@ export async function recordOfferClick(click) {
 }
 
 export const fetchProductDetails = (id, signal) => request("/products/" + encodeURIComponent(id), { signal });
+
+// All price screens share one lightweight checkpoint; the ordinary catalog does
+// not poll once it learns that no merchant is configured.
+const priceWatchers = new Set();
+let priceRevision;
+let priceTimer;
+let priceRequest;
+let priceConfigured;
+let priceGeneration = 0;
+async function checkRetailerPrices() {
+  if (!priceWatchers.size || document.hidden || priceRequest) return;
+  const generation = priceGeneration;
+  const controller = new AbortController();
+  priceRequest = controller;
+  const timeout = window.setTimeout(() => controller.abort(), 6000);
+  try {
+    const data = await request("/retailer-prices/status", {
+      signal: controller.signal, cache: "no-store", credentials: "omit",
+    });
+    if (generation !== priceGeneration) return;
+    priceConfigured = data.configured === true;
+    if (priceConfigured && data.revision && data.revision !== priceRevision) {
+      priceRevision = data.revision;
+      for (const callback of [...priceWatchers]) callback();
+    }
+  } catch {
+    // Do not change or mark a price as freshly checked when the feed is down.
+  } finally {
+    clearTimeout(timeout);
+    if (priceRequest === controller) priceRequest = null;
+    if (generation === priceGeneration && priceWatchers.size && priceConfigured !== false) {
+      clearTimeout(priceTimer);
+      priceTimer = window.setTimeout(checkRetailerPrices, 60000);
+    }
+  }
+}
+
+export function subscribeRetailerPrices(callback) {
+  priceWatchers.add(callback);
+  if (priceWatchers.size === 1) {
+    priceRevision = undefined;
+    priceConfigured = undefined;
+    void checkRetailerPrices();
+    document.addEventListener("visibilitychange", checkRetailerPrices);
+  }
+  return () => {
+    priceWatchers.delete(callback);
+    if (!priceWatchers.size) {
+      priceGeneration++;
+      priceRequest?.abort();
+      priceRequest = null;
+      clearTimeout(priceTimer);
+      document.removeEventListener("visibilitychange", checkRetailerPrices);
+    }
+  };
+}

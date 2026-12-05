@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from app.tools.compare import recommend_products
@@ -19,9 +19,10 @@ class RecommendRequest(BaseModel):
 
 
 @router.get("/products")
-def list_products(category: str | None = None, max_price: int | None = None, brand: str | None = None,
+def list_products(response: Response, category: str | None = None, max_price: int | None = None, brand: str | None = None,
                   min_price: int | None = None):
     """Browse the catalog. Example: /api/v1/products?category=phones&max_price=15000"""
+    response.headers["Cache-Control"] = "no-store"
     try:
         brands = [brand] if brand else None
         return search_products(category=category, max_price=max_price, min_price=min_price, brands=brands)
@@ -47,8 +48,9 @@ def recommend(request: RecommendRequest):
 
 
 @router.get("/products/{product_id}")
-def product_details(product_id: int):
+def product_details(product_id: int, response: Response):
     """One exact catalog product and its recorded retailer listings, without paid-link data."""
+    response.headers["Cache-Control"] = "no-store"
     products = find_products_by_ids([product_id]) if 0 < product_id <= 2_147_483_647 else []
     if not products:
         raise HTTPException(status_code=404, detail="Product not found.")
