@@ -28,3 +28,10 @@ never use the intermediary logo for the retailer or rewrite the offer link.
 Run `node --test frontend/tests/merchantMark.test.mjs` from the project root before deploying
 (requires Python 3 for the catalog coverage check). The test detects new unbranded catalog
 stores. Safqa is the known exception until its exact store provides a verifiable mark.
+
+For an unregistered store, cards request the server's automatic brand resolver.
+Only the verified catalog origin or explicit store identity from PriceLens can
+seed discovery. The resolver looks for the retailer's official logo or site icon,
+and caches the normalized image. If the provider supplies only a name and has no
+matching identity, the card keeps the retailer name visible without guessing a
+logo or changing the original click URL.

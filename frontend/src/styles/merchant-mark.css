@@ -18,3 +18,5 @@
 .merchant-mark svg { inline-size:20px; block-size:20px; flex:none; }
 .merchant-mark--compact svg { inline-size:16px; block-size:16px; }
 .merchant-wordmark { color:#111; font-size:.56rem; letter-spacing:.035em; }
+/* Until discovery returns an image, keep the label in its normal position. */
+.merchant-mark--pending { position:absolute; visibility:hidden; pointer-events:none; }

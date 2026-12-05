@@ -13,6 +13,7 @@ from urllib.parse import quote, urlencode, urlsplit
 import httpx
 
 from app.agent.model_identity import _models, _normalized, _NETWORK, _VARIANT
+from app.merchant_logos import remember_provider_identity
 
 BASE = "https://pricelens.store/api/v1/partner"
 FRESHNESS = timedelta(hours=24)
@@ -318,6 +319,7 @@ def _lookup(client, request, report):
         for row in listings:
             offer = _offer(row, identity, product, request, now, scoped_product_id=scoped_id)
             if offer:
+                remember_provider_identity(offer["store"], row)
                 key = (offer["store"].casefold(), offer["seller"].casefold(), offer["url"])
                 previous = offers.get(key)
                 if not previous or offer["checked_at"] > previous["checked_at"]:

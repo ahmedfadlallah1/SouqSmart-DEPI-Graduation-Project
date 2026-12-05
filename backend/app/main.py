@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.merchant_logos import router as merchant_logos_router
 from app.offer_audit import start_worker
 from app.config import API_PREFIX, FRONTEND_ORIGINS
 from app.database.connection import get_connection
@@ -69,6 +70,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router, prefix=API_PREFIX)
+app.include_router(merchant_logos_router, prefix=API_PREFIX)
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(products.router, prefix=API_PREFIX)
 app.include_router(retailer_price_feed.router, prefix=API_PREFIX)
