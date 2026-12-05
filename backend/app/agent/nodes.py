@@ -403,6 +403,7 @@ def mixed_price_answer(state, catalog, targets):
 
 SCOPED = re.compile(r"قارناهم|قارنناهم|اللي قارنا|من اللي فوق|\b(?:among|of) (?:these|those|the ones we compared)\b")
 ABOVE_BUDGET = re.compile(r"فوق (?:ال)?ميزاني|اعلي من (?:ال)?ميزاني|\b(?:above|over) (?:my |the )?budget\b")
+ABOVE_BUDGET_REF = re.compile(r"فوقها|اعلي منها|اغلي منها|يتعداها|\b(?:above|over) (?:it|that|the limit)\b")
 NEAREST = re.compile(r"اقرب|\b(?:closest|nearest|smallest shortfall)\b")
 IGNORE_PRICE = re.compile(r"(?:بعيد[ًا]? عن|تجاهل|بغض النظر عن) (?:ال)?سعر|\b(?:ignoring|aside from|regardless of) (?:the )?price\b")
 WINNER_REF = re.compile(r"(?:ال)?(?:ارخص|اوفر) (?:ده|دا|واحد|اختيار|جهاز)|(?:الجهاز|الموديل) الارخص|"
@@ -461,7 +462,8 @@ def _catalog_followup(state, question):
     def shown(amount):
         return _price_amount(msg, amount)
 
-    if NEAREST.search(question) and ABOVE_BUDGET.search(question) and not has_model:
+    above_budget = ABOVE_BUDGET.search(question) or (prefs.get("max_price") and ABOVE_BUDGET_REF.search(question))
+    if NEAREST.search(question) and above_budget and not has_model:
         budget = _budget_ceiling(question) or prefs.get("max_price")
         if not budget:
             return answer(localized(msg, "What’s your maximum budget?", "ميزانيتك كام بالضبط؟"))

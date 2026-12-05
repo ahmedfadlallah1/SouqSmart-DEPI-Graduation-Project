@@ -40,11 +40,16 @@ def test_closest_over_budget_stays_in_category_and_keeps_saved_budget(monkeypatc
         return rows
 
     monkeypatch.setattr(nodes, "search_products", search)
-    msg = "طيب إيه أقرب اختيار فوق الميزانية والفرق كام؟"
-    reply = nodes.understand_request({"user_message": msg, "preferences": prefs})
-    assert "Laptop just above" in reply["reply"] and "٢٬٢٢٢ جنيه" in reply["reply"]
-    assert reply["preferences"]["max_price"] == 20000
-    assert reply["presentation"] == "text"
+    for msg in (
+        "طيب إيه أقرب اختيار فوق الميزانية والفرق كام؟",
+        "طيب من غير ما تغيّر الميزانية، لو مفيش لابتوب مناسب قول أقرب سعر فوقها وقد إيه ناقصني.",
+        "What is the nearest price over it? Don't change my budget.",
+    ):
+        reply = nodes.understand_request({"user_message": msg, "preferences": prefs})
+        assert "Laptop just above" in reply["reply"]
+        assert "٢٬٢٢٢ جنيه" in reply["reply"] or "EGP 2,222" in reply["reply"]
+        assert reply["preferences"]["max_price"] == 20000
+        assert reply["presentation"] == "text"
 
 
 def test_explicit_pair_and_missing_price_are_handled_across_brands(chat, fake_llm):
