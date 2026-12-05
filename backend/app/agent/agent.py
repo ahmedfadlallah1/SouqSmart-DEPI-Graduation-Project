@@ -8,7 +8,7 @@ from typing import Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app.agent import live_offers
+from app.agent import live_offers, market_context
 from app.agent.memory import get_session, save_turn
 from app.agent.nodes import (compare_named_products, search_catalog, understand_request,
                              write_answer)
@@ -37,6 +37,7 @@ class AgentState(TypedDict, total=False):
     price_sources: list
     progress: Callable[[str], None]
     external_search: dict
+    external_searches: list[dict]
 
 
 def choose_next_step(state):
@@ -97,10 +98,13 @@ def run_agent(session_id, message, *, owner=None, progress=None):
         "catalog_last_updated": final_state.get("catalog_last_updated"),
         "price_sources": final_state.get("price_sources", []),
     }
-    if final_state.get("external_search"):
-        result["external_search"] = final_state["external_search"]
+    for field in ("external_search", "external_searches"):
+        if final_state.get(field):
+            result[field] = final_state[field]
     save_turn(session_id, message, result, owner=owner,
               preserve_product_scope=final_state.get("preserve_product_scope", False))
+    market_context.remember(session_id, result.get("external_searches") or
+                            ([result["external_search"]] if result.get("external_search") else []))
     return result
 
 
@@ -112,7 +116,12 @@ def answer_message(session_id, message, *, owner=None, progress=None):
     if progress:
         progress("understanding")
     session = get_session(session_id)
-    explicit_market = live_offers.configured() and live_offers.explicitly_external(message) and live_offers.model_request(message)
+    if follow_up := market_context.recall(session_id, message, session):
+        if progress:
+            progress("reply")
+        save_turn(session_id, message, follow_up, owner=owner, preserve_product_scope=True)
+        return follow_up, False
+    explicit_market = live_offers.explicitly_external(message)
     quote = None if explicit_market else store_quote(message, session, progress=progress)
     if quote is not None:
         if progress:
@@ -131,6 +140,6 @@ def answer_message(session_id, message, *, owner=None, progress=None):
             return cached_result, True
 
     result = run_agent(session_id, message, owner=owner, progress=progress)
-    if cache_key and not result.get("external_search"):
+    if cache_key and not (result.get("external_search") or result.get("external_searches")):
         save_cached(cache_key, result)
     return result, False

@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 
 from app.agent import llm, live_offers
-from app.agent.model_identity import has_explicit_model, requested_models
+from app.agent.model_identity import _models, _normalized, has_explicit_model, model_spans, requested_models
 from app.agent.prompts import UNDERSTAND_PROMPT
 from app.agent.price_check import catalog_price, find_unknown_prices, focused_price_sources, with_catalog_price
 from app.catalog_offer import is_orderable
@@ -276,6 +276,128 @@ def external_lookup_answer(state, request, catalog_matches=()):
             "external_search": result, "preferences": state["preferences"], **fallback}
 
 
+_MARKET_SOURCE = re.compile(r"\b(?:online|web|internet|retailers?|stores?)\b|النت|الويب|المتاجر|المحلات")
+_CATALOG_SOURCE = re.compile(r"\b(?:catalog(?:ue)?|souqsmart)\b|كتالوج")
+_TARGET_SEPARATOR = re.compile(r"[,،;؛]|\b(?:vs\.?|versus|and|then)\b|(?<!\w)و(?=\s|سعر|ال|اي|سامسونج|ريدمي|[a-z])")
+
+
+def _comparison_targets(message):
+    """Bound each model's storage, network and source to its own phrase."""
+    question = _normalized(message)
+    spans = list(model_spans(question))
+    targets = []
+    shared_prefix = question[:spans[0][2][0]] if spans else ""
+    shared_market = _MARKET_SOURCE.search(shared_prefix)
+    for index, (identity, _, (start, end)) in enumerate(spans):
+        left = spans[index - 1][2][1] if index else 0
+        right = spans[index + 1][2][0] if index + 1 < len(spans) else len(question)
+        before = list(_TARGET_SEPARATOR.finditer(question, left, start)) if index else []
+        after = _TARGET_SEPARATOR.search(question, end, right) if index + 1 < len(spans) else None
+        segment = question[(before[-1].end() if before else left if not index else start):
+                           (after.start() if after else right)]
+        # Exclude accessory/condition requests and conflicting capacities.
+        request = live_offers.model_request(segment)
+        if request is None or request.key != identity:
+            return []
+        recorded = bool(_CATALOG_SOURCE.search(segment))
+        external = bool(_MARKET_SOURCE.search(segment) or shared_market and not recorded)
+        # Words on opposite sides of a single model can express conflicting
+        # sources; let that target remain explicit/uncertain rather than swap.
+        source = "both" if external and recorded else "market" if external else "catalog" if recorded else None
+        target = (request, source)
+        if target not in targets:
+            targets.append(target)
+    return targets
+
+
+def _catalog_matches_target(request, catalog):
+    matches = []
+    for row in catalog:
+        if request.key not in {key for key, _ in _models(_normalized(row["name"]))}:
+            continue
+        variant = row["name"] + " " + (row.get("spec_variant") or "")
+        sizes, networks, _ = live_offers._variant(variant)
+        if row.get("storage_gb"):
+            sizes.add(row["storage_gb"])
+        if request.storage is not None and sizes != {request.storage}:
+            continue
+        if request.network is not None and networks != {request.network}:
+            continue
+        if request.ram is not None and request.ram != row.get("ram_gb"):
+            continue
+        matches.append(row)
+    return matches
+
+
+def mixed_price_answer(state, catalog, targets):
+    """Compare explicitly named phones without feeding provider facts to an LLM."""
+    if len(targets) < 2:
+        return None
+    msg = state["user_message"]
+    loc = lambda en, arabic: localized(msg, en, arabic)
+    resolved = [(request, source, _catalog_matches_target(request, catalog))
+                for request, source in targets]
+    # Regular catalog-only comparisons retain their existing operations and
+    # rendering. Explicit capacity/network on multiple targets must not be lost.
+    if all(rows and source not in ("market", "both") for _, source, rows in resolved):
+        # Keep the structured catalog comparison and its follow-up state when
+        # exact scoping has not ruled out any of the catalog variants.
+        _, previous_matches = requested_models(msg, catalog)
+        if {row["id"] for row in previous_matches} == {
+            row["id"] for _, _, rows in resolved for row in rows
+        } and len({req.key for req, _, _ in resolved}) == len(resolved):
+            return None
+    if len(resolved) > 4:
+        return {"intent": "other", "presentation": "text", "preferences": state["preferences"],
+                "reply": loc("Compare up to four models at a time.", "قارن لحد أربع موديلات في المرة الواحدة.")}
+    lines, sources, searches = [], [], []
+    calls = 0
+    for request, source, rows in resolved:
+        label = request.query
+        if source != "market" and (rows or source in ("catalog", "both")):
+            price = catalog_price(rows[0]) if len(rows) == 1 else None
+            if price is not None:
+                row = rows[0]
+                variant = row.get("spec_variant")
+                name = row["name"] + (f" · {variant}" if variant else "")
+                lines.append(f"{name} · " + loc("Catalog snapshot: ", "من الكتالوج: ") + _price_amount(msg, price))
+                sources.extend(focused_price_sources(rows, "list"))
+            elif len(rows) > 1:
+                lines.append(f"{label} · " + loc("More than one catalog version. Specify capacity or network.",
+                                                 "فيه أكتر من نسخة في الكتالوج. حدّد السعة أو الشبكة."))
+            else:
+                lines.append(f"{label} · " + loc("No verified catalog price for this version.",
+                                                 "مفيش سعر موثّق للنسخة دي في الكتالوج."))
+        if source in ("market", "both") or not rows and source != "catalog":
+            if calls == 2:
+                lines.append(f"{label} · " + loc("Ask separately to check this model in stores.",
+                                                 "اسأل عن الموديل ده لوحده عشان أراجعه في المتاجر."))
+                continue
+            calls += 1
+            result = live_offers.search_live_offers(request, state.get("progress"))
+            searches.append(result)
+            status = result["status"]
+            if status == "results":
+                detail = loc("Exact-version store offers below.", "عروض المتاجر لنفس النسخة تحت.")
+            elif status == "ambiguous":
+                detail = loc("Choose the exact version below.", "اختار النسخة اللي تقصدها من تحت.")
+            elif status == "unavailable":
+                detail = loc("Store search didn't respond; no price verified.", "مصدر المتاجر مردّش، ومفيش سعر اتأكد.")
+            elif status == "disabled":
+                detail = loc("Store search isn't available right now.", "بحث المتاجر مش متاح دلوقتي.")
+            else:
+                detail = loc("No matching, recently checked in-stock offer.", "ملقتش عرض متاح لنفس النسخة بسعر متراجع قريب.")
+            lines.append(f"{label} · {detail}")
+    metric, operation = requested_measure(msg)
+    if searches and (operation != "list" or TOTAL.search(normalize_question(msg)) or BUNDLE_BUDGET.search(normalize_question(msg))):
+        lines.append(loc("I won't rank or total catalog snapshots alongside store prices with different checks or shipping.",
+                         "مش هرتّب أو أجمع سعر كتالوج مع عرض متجر لو وقت التحقق أو الشحن مختلف."))
+    return {"intent": "other", "presentation": "text", "reply": "\n".join(lines),
+            "preferences": state["preferences"], "price_sources": sources,
+            **({"external_search": searches[0]} if len(searches) == 1
+               else {"external_searches": searches} if searches else {})}
+
+
 def understand_request(state):
     msg = state["user_message"]
     saved = state["preferences"]
@@ -298,6 +420,14 @@ def understand_request(state):
     if has_model or named_comparison or price_question or TOTAL.search(question) or BUNDLE_BUDGET.search(question) or list(_measures(question)):
         report_progress(state, "catalog")
         catalog = search_products()
+        if has_model and (price_question or named_comparison and live_offers.explicitly_external(msg)):
+            targets = _comparison_targets(msg)
+            if mixed := mixed_price_answer(state, catalog, targets):
+                return mixed
+            if len(list(model_spans(_normalized(msg)))) >= 2 and not targets and live_offers.explicitly_external(msg):
+                return {"intent": "other", "presentation": "text", "preferences": saved,
+                        "reply": localized(msg, "Specify the exact version and source for each phone, or ask about one at a time.",
+                                           "حدّد النسخة والمصدر لكل موبايل، أو اسأل عن كل موديل لوحده.")}
         missing, exact = requested_models(msg, catalog) if has_model else ([], [])
         shopper_model = live_offers.model_request(msg) if has_model else None
         if shopper_model and (missing and live_offers.market_requested(msg)

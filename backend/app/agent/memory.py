@@ -26,6 +26,8 @@ def get_session(session_id):
 
 
 def visible_answer(result):
+    if "market_follow_up" in result:
+        result = {key: value for key, value in result.items() if key != "market_follow_up"}
     if result.get("presentation") == "text":
         return {**result, "products": [], "comparison": None}
     return result
@@ -35,16 +37,26 @@ def save_turn(session_id, user_message, result, *, owner=None, preserve_product_
     with write_transaction() as db:
         ensure_active(db, session_id)
         session = _select_session(db, session_id)
+        saved_answer = dict(visible_answer(result))
+        if result.get("market_follow_up"):
+            # Do not turn ephemeral market conversation details into durable data.
+            rtl = any("\u0600" <= ch <= "\u06ff" for ch in user_message)
+            saved_answer = {**saved_answer, "market_follow_up": True, "reply": (
+                "تفاصيل العرض الخارجي السابق مش محفوظة هنا. اسأل تاني عشان تراجعه."
+                if rtl else "Earlier external offer details aren't saved here. Ask again to check them."
+            )}
+        def expire(search):
+            if search.get("status") == "results":
+                return {"status": "expired", "model": search["model"]}
+            return search
+        if result.get("external_search"):
+            saved_answer["external_search"] = expire(result["external_search"])
+        if result.get("external_searches"):
+            saved_answer["external_searches"] = [expire(s) for s in result["external_searches"]]
         session["history"] = (session["history"] + [
             {"role": "user", "content": user_message},
-            {"role": "assistant", "content": result["reply"]},
+            {"role": "assistant", "content": saved_answer["reply"]},
         ])[-MAX_CONTEXT_MESSAGES:]
-        saved_answer = visible_answer(result)
-        if result.get("external_search", {}).get("status") == "results":
-            # External offers and tracked links expire; never persist them as catalog facts.
-            saved_answer = {**saved_answer, "external_search": {
-                "status": "expired", "model": result["external_search"]["model"],
-            }}
         session["turns"].append({"message": user_message, "answer": saved_answer})
         session["preferences"] = result["preferences"]
         if not preserve_product_scope and result["products"] and result["intent"] in ("compare", "recommend"):

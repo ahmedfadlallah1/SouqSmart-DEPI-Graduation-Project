@@ -22,15 +22,20 @@ def _normalized(text):
     return "".join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in text)
 
 
-def _models(text):
+def model_spans(text):
     for match in _PHONE.finditer(text):
         for brand, number, suffix in (("apple", "apple_no", "apple_suffix"),
                                       ("samsung", "galaxy_no", "galaxy_suffix"),
                                       ("redmi", "redmi_no", "redmi_suffix")):
             if match[brand]:
                 ending = re.sub(r"\s+", "", match[suffix] or "")
-                yield (brand, re.sub(r"\s+", "", match[number]), _SUFFIX.get(ending, ending)), match.group()
+                yield (brand, re.sub(r"\s+", "", match[number]), _SUFFIX.get(ending, ending)), match.group(), match.span()
                 break
+
+
+def _models(text):
+    for key, label, _ in model_spans(text):
+        yield key, label
 
 
 def requested_models(text, catalog):

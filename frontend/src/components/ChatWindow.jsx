@@ -3,6 +3,7 @@ import ChatHistoryResizer, { useHistoryWidth } from "./ChatHistoryResizer.jsx";
 import ChatMessage, { SouqiChatAvatar } from "./ChatMessage.jsx";
 import { chatStages, completedChatStages } from "../chatProgress.mjs";
 import "../styles/chat-progress.css";
+import "../styles/chat-price-sources.css";
 import { useEffect, useRef, useState } from "react";
 import { deleteChatSession, fetchChatHistory, fetchChatSessions, importChatSessions, sendChatMessage, updateChatSession } from "../api.js";
 import { ConversationDialog, ConversationRow } from "./ConversationActions.jsx";
@@ -64,6 +65,13 @@ function inlineBold(text) {
     part.startsWith("**") && part.endsWith("**")
       ? <strong key={index}>{inlineText(part.slice(2, -2))}</strong>
       : <span key={index}>{inlineText(part)}</span>);
+}
+
+function marketResults(answer) {
+  if (Array.isArray(answer.external_searches) && answer.external_searches.length) {
+    return answer.external_searches;
+  }
+  return answer.external_search ? [answer.external_search] : [];
 }
 
 function MessageText({ value, className }) {
@@ -432,23 +440,36 @@ export default function ChatWindow({ userId, user, focusComposer }) {
             <ChatMessage role="user" user={user}><MessageText value={message} className="chat-text" /></ChatMessage>
             <ChatMessage role="assistant">
               <MessageText value={answer.reply} className="chat-text" />
-              {answer.external_search && <LiveOffers search={answer.external_search} onChoose={send} busy={loading || loadingHistory} />}
-              {answer.price_sources?.some(source => source.url?.startsWith("https://")) && <ul className="chat-price-sources" aria-label={t("Price sources","مصادر الأسعار")}>
-                {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
-                  <li key={source.name + source.url}>
-                    <span><bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}
-                      {source.checked_on && <> · <bdi>{date(source.checked_on, source.checked_on.includes("T"))}</bdi></>}</span>
-                    <StoreOfferLink productId={source.product_id} offerId={source.offer_id} url={source.url} placement="chat" compact />
-                  </li>)}
-              </ul>}
+              {answer.price_sources?.some(source => source.url?.startsWith("https://")) && <section className="chat-catalog-evidence"
+                aria-label={t("Recorded catalog prices","أسعار مسجّلة في الكتالوج")}>
+                <p className="chat-catalog-evidence-label">
+                  <strong>{t("From the catalog","من الكتالوج")}</strong>
+                  <small>{t("Recorded, not live","سعر مسجّل، مش لحظي")}</small>
+                </p>
+                <ul className="chat-price-sources">
+                  {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
+                    <li key={source.name + source.url}>
+                      <span><bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}</span>
+                      {typeof source.checked_on === "string" && source.checked_on && <small className="chat-catalog-evidence-date">
+                        {t("Last checked:","آخر تحقق:")} <bdi>{date(source.checked_on, source.checked_on.includes("T"))}
+                          {source.checked_on.includes("T") && " UTC"}</bdi>
+                      </small>}
+                      <StoreOfferLink productId={source.product_id} offerId={source.offer_id} url={source.url} placement="chat" compact />
+                    </li>)}
+                </ul>
+              </section>}
+              {marketResults(answer).map((search, position) => <LiveOffers key={position} search={search}
+                onChoose={send} busy={loading || loadingHistory} />)}
 
-              {answer.presentation !== "text" && answer.products?.length > 0 && <div className="cards">
-                {answer.products.map(product => <ProductCard key={product.id} product={product} placement="chat"
-                  selectedId={basket.items.find(item=>item.category===product.category)?.id} onAdd={() => addToBasket(product)} />)}
-              </div>}
-              {answer.presentation !== "text" && answer.comparison && <div>
-                <ComparisonTable comparison={answer.comparison} />
-              </div>}
+              {answer.presentation !== "text" && (answer.products?.length > 0 || answer.comparison) &&
+                <div className="chat-catalog-details">
+                  <p className="chat-catalog-evidence-label"><strong>{t("From the catalog","من الكتالوج")}</strong></p>
+                  {answer.products?.length > 0 && <div className="cards">
+                    {answer.products.map(product => <ProductCard key={product.id} product={product} placement="chat"
+                      selectedId={basket.items.find(item=>item.category===product.category)?.id} onAdd={() => addToBasket(product)} />)}
+                  </div>}
+                  {answer.comparison && <ComparisonTable comparison={answer.comparison} />}
+                </div>}
             </ChatMessage>
           </div>)}
           {loading && submitted && <div className="chat-turn">

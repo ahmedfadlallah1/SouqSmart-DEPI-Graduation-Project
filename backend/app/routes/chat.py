@@ -118,7 +118,8 @@ def remove_session(session_id: str, user=Depends(current_user)):
 def chat_history(session_id: str, response: Response, user=Depends(current_user)):
     _check_session_id(session_id)
     _private(response)
-    return {"turns": get_session(scoped_session(user, session_id))["turns"]}
+    turns = get_session(scoped_session(user, session_id))["turns"]
+    return {"turns": [{**turn, "answer": visible_answer(turn["answer"])} for turn in turns]}
 
 
 @router.post("/chat")
@@ -220,7 +221,7 @@ def _answer(request, user, progress=None):
 
         if trace:
             trace.update(
-                output=result["reply"],
+                output="External offer follow-up" if result.get("market_follow_up") else result["reply"],
                 metadata={
                     "cached": came_from_cache,
                     "response_time_ms": response_time_ms,

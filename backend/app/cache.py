@@ -37,7 +37,7 @@ def make_cache_key(message):
     except DatabaseError as error:
         logger.warning("Could not read the catalog revision; skipping the chat cache: %s", error)
         return None
-    return f"souqsmart:chat:v10:{revision}:{digest}" if revision else None
+    return f"souqsmart:chat:v11:{revision}:{digest}" if revision else None
 
 
 def get_cached(key):
@@ -54,9 +54,9 @@ def get_cached(key):
     return value if isinstance(value, dict) else None
 
 
-def save_cached(key, value):
+def save_cached(key, value, *, ttl=CACHE_TTL_SECONDS):
     try:
-        get_client().setex(key, CACHE_TTL_SECONDS, json.dumps(value))
+        get_client().setex(key, ttl, json.dumps(value))
     except redis.RedisError as error:
         logger.warning("Could not save to Redis: %s", error)
 
