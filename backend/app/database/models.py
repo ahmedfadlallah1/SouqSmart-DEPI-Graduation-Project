@@ -85,6 +85,9 @@ CREATE_SHOP_TABLES = (
 
 def create_tables(connection):
     """Create the tables if they do not exist yet. Safe to call many times."""
+    from app.offer_audit import create_table
+
+    create_table(connection)
     connection.execute(CREATE_PRODUCTS_TABLE)
     product_columns = {row['name']: row for row in connection.execute('PRAGMA table_info(products)')}
     if product_columns['price_egp']['notnull']:

@@ -32,9 +32,9 @@ def chat(monkeypatch, tmp_path):
 
 def test_dual_question_price_and_verification_preserves_full_comparison(chat, fake_llm):
     reply = chat("قارن أسعار Samsung Galaxy A16 وSamsung Galaxy A17 4G وXiaomi Redmi Note 14.")
-    assert all(value in reply for value in ("١١٬٠٤٩", "١٤٬٩٩٩", "Xiaomi Redmi Note 14"))
+    assert all(value in reply for value in ("١٠٬٨٩٩", "١٤٬٩٩٩", "Xiaomi Redmi Note 14"))
     reply = chat("مين أرخص واحد من اللي سعره معروف؟ وهل سعر Redmi Note 14 موثّق؟")
-    assert "Samsung Galaxy A16" in reply and "١١٬٠٤٩" in reply
+    assert "Samsung Galaxy A16" in reply and "١٠٬٨٩٩" in reply
     assert "Xiaomi Redmi Note 14" in reply and "السعر غير مؤكّد" in reply
     assert "Samsung Galaxy A16" in chat("طيب مين أرخص واحد فيهم؟")
     assert not fake_llm.calls
@@ -70,9 +70,9 @@ def test_english_battery_hours_and_difference(chat, fake_llm):
 
 def test_bundle_budget_uses_catalog_across_categories(chat, fake_llm):
     reply = chat("لو هشتري Samsung Galaxy A16 وAnker Soundcore R50i، كام سعر كل واحد وإجمالي الاتنين؟")
-    assert all(value in reply for value in ("١١٬٠٤٩", "١٬٠٥٥", "١٢٬١٠٤"))
-    reply = chat("لو معايا ١٢ ألف جنيه، يكفوا للاتنين ولا ناقصني كام؟")
-    assert "١٢٬١٠٤" in reply and "ناقصك ١٠٤ جنيه" in reply
+    assert all(value in reply for value in ("١٠٬٨٩٩", "١٬٠٥٥", "١١٬٩٥٤"))
+    reply = chat("لو معايا ١١٨٥٠ جنيه، يكفوا للاتنين ولا ناقصني كام؟")
+    assert "١١٬٩٥٤" in reply and "ناقصك ١٠٤ جنيه" in reply
     assert not fake_llm.calls
 
 
@@ -85,7 +85,7 @@ def test_bundle_does_not_treat_unknown_price_as_zero(chat, fake_llm):
 
 def test_price_and_stock_are_answered_independently(chat, fake_llm):
     reply = chat("Okay, how much is the Samsung Galaxy A16 instead, and is it listed in stock?")
-    assert "EGP 11,049" in reply and "Listed in stock" in reply
+    assert "EGP 10,899" in reply and "Listed in stock" in reply
     reply = chat("Is Sony WH-1000XM5 in stock?")
     assert "Stock not confirmed" in reply and "EGP" not in reply
     assert not fake_llm.calls
@@ -94,6 +94,6 @@ def test_price_and_stock_are_answered_independently(chat, fake_llm):
 def test_cheapest_with_its_price_does_not_repeat_comparison(chat, fake_llm):
     chat("قارن أسعار Samsung Galaxy A16 وSamsung Galaxy A17 4G وXiaomi Redmi Note 14.")
     reply = chat("مين أرخص واحد من التلاتة دول وسعره كام؟")
-    assert "Samsung Galaxy A16" in reply and "١١٬٠٤٩" in reply
+    assert "Samsung Galaxy A16" in reply and "١٠٬٨٩٩" in reply
     assert "Samsung Galaxy A17" not in reply and "Xiaomi Redmi Note 14" not in reply
     assert not fake_llm.calls

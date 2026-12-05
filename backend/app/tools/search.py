@@ -3,6 +3,7 @@ import json
 
 from app.catalog_offer import is_orderable
 from app.config import CATEGORIES
+from app.offer_audit import checks_stamp, load_checks, public_product
 from app.database.connection import get_connection
 
 
@@ -11,9 +12,11 @@ def run_query(sql, values):
     connection = get_connection()
     try:
         rows = connection.execute(sql, values).fetchall()
+        checks = load_checks(connection)
     finally:
         connection.close()
-    return [dict(row) for row in rows]
+    products = [public_product(dict(row), checks) for row in rows]
+    return sorted(products, key=lambda p: (p["price_egp"] is None, p["price_egp"] or 0, p["id"]))
 
 
 def search_products(category=None, max_price=None, min_price=None, brands=None, required=None, *, orderable_only=False):
@@ -59,6 +62,8 @@ def search_products(category=None, max_price=None, min_price=None, brands=None, 
     sql += " ORDER BY price_egp IS NULL, price_egp, id"
 
     matches = run_query(sql, values)
+    if max_price is not None or min_price is not None:
+        matches = [p for p in matches if p["price_egp"] is not None]
     return [product for product in matches if is_orderable(product)] if orderable_only else matches
 
 
@@ -82,5 +87,5 @@ def find_products_by_ids(ids):
 
 
 def catalog_revision():
-    raw = json.dumps(search_products(), sort_keys=True, ensure_ascii=False)
+    raw = json.dumps([search_products(), checks_stamp()], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(raw.encode()).hexdigest()[:20]

@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 from app import config
 from app.database.connection import get_connection
+from app.offer_audit import load_checks, offer_result
 
 LOG = logging.getLogger(__name__)
 EXTRA_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
@@ -67,7 +68,7 @@ def _default_offer(product):
             "updated_by_feed": bool(product.get("price_feed_updated_at"))}
 
 
-def offers_for(product):
+def offers_for(product, *, audit=True):
     """A manual extra needs a verified, exact variant and an explicit confirmation date."""
     base = _default_offer(product)
     result = [base] if base else []
@@ -76,7 +77,12 @@ def offers_for(product):
         return result
     ids = {"catalog"}
     stores = {base["store"].casefold()} if base else set()
-    for item in _config_json(config.SOUQSMART_VERIFIED_OFFERS_JSON, True):
+    extra = _config_json(config.SOUQSMART_VERIFIED_OFFERS_JSON, True)
+    checks = {}
+    if extra and audit:
+        with closing(get_connection()) as db:
+            checks = load_checks(db)
+    for item in extra:
         if not isinstance(item, dict) or item.get("product_id") != product["id"] or item.get("variant") != variant:
             continue
         oid, store, url = (item.get(k) for k in ("id", "store", "url"))
@@ -91,9 +97,16 @@ def offers_for(product):
                 or not isinstance(seller, str) or len(seller)>100 or not isinstance(terms, str) or len(terms)>200
                 or not _checked_on(item.get("checked_on"))):
             continue
-        result.append({"id": oid, "product_id": product["id"], "store": store.strip(), "seller": seller, "url": url,
-                       "price_egp": price, "shipping_egp": freight, "stock": stock,
-                       "terms": terms, "variant": variant, "condition": "new", "checked_on": item["checked_on"]})
+        candidate = {"id": oid, "product_id": product["id"], "store": store.strip(), "seller": seller, "url": url,
+                     "price_egp": price, "shipping_egp": freight, "stock": stock,
+                     "terms": terms, "variant": variant, "condition": "new", "checked_on": item["checked_on"]}
+        if audit:
+            state, checked = offer_result(candidate, checks)
+            if state:
+                continue
+            if checked:
+                candidate["checked_on"] = max(checked, candidate["checked_on"])
+        result.append(candidate)
         ids.add(oid)
         stores.add(store.strip().casefold())
     return result

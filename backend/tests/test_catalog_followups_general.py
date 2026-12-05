@@ -8,11 +8,11 @@ from tests.test_live_catalog_chat_regressions import chat
 def test_group_price_gap_does_not_change_comparison_or_include_unknown(chat, fake_llm):
     chat("قارن أسعار Samsung Galaxy A16 وSamsung Galaxy A17 4G وXiaomi Redmi Note 14.")
     gap = chat("طيب فرق السعر بين السامسونج الاتنين كام؟")
-    assert "٣٬٩٥٠" in gap and "A16" in gap and "A17" in gap and "Redmi" not in gap
+    assert "٤٬١٠٠" in gap and "A16" in gap and "A17" in gap and "Redmi" not in gap
     battery = chat("بعيد عن السعر، مين فيهم بطاريته أكبر؟")
     assert "Redmi Note 14" in battery and "٥٬٥٠٠" in battery and "جنيه" not in battery
     picked = chat("معايا ١٢ ألف جنيه. من اللي قارناهم، أنهي اختيار سعره مؤكد ويدخل في الميزانية؟")
-    assert "Samsung Galaxy A16" in picked and "١١٬٠٤٩" in picked
+    assert "Samsung Galaxy A16" in picked and "١٠٬٨٩٩" in picked
     assert all(name not in picked for name in ("A07", "A17", "Redmi"))
     assert not fake_llm.calls
 

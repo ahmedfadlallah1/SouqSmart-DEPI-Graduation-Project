@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.offer_audit import start_worker
 from app.config import API_PREFIX, FRONTEND_ORIGINS
 from app.database.connection import get_connection
 from app.database.models import create_tables
@@ -24,7 +25,11 @@ async def lifespan(app):
         create_tables(connection)
     finally:
         connection.close()
-    yield
+    audit_stop = start_worker()
+    try:
+        yield
+    finally:
+        audit_stop.set()
     client = get_langfuse()
     if client:
         try:

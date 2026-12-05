@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import config
+from app import config, offer_audit
 from app.database.connection import get_connection
 
 SOURCE_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
@@ -122,6 +122,9 @@ def apply_update(update, listing):
 
 
 def revision():
+    if offer_audit.AUDIT_ENABLED:
+        from app.tools.search import catalog_revision
+        return {"configured": True, "revision": catalog_revision()}
     sources = _feeds(config.SOUQSMART_RETAILER_WEBHOOKS_JSON)
     if not sources:
         return {"configured": False, "revision": None}

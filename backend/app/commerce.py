@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from app.catalog_offer import orderable_cents
 from app.database.connection import get_connection
+from app.offer_audit import load_checks, public_product
 
 MAX_QUANTITY = 99
 MAX_PRODUCT_ID = 2**53 - 1
@@ -34,7 +35,7 @@ def _catalog_product(db, product_id):
     row = db.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "Product not found.")
-    return dict(row)
+    return public_product(dict(row), load_checks(db))
 
 
 def _wishlist(db, sub):
@@ -43,7 +44,8 @@ def _wishlist(db, sub):
            WHERE w.shopper_sub = ? ORDER BY w.rowid DESC""",
         (sub,),
     )
-    return {"items": [dict(row) for row in rows]}
+    checks = load_checks(db)
+    return {"items": [public_product(dict(row), checks) for row in rows]}
 
 
 def get_wishlist(sub):
@@ -82,8 +84,9 @@ def _cart(db, sub):
     )
     items = []
     total_cents = 0
+    checks = load_checks(db)
     for row in rows:
-        product = dict(row)
+        product = public_product(dict(row), checks)
         product_id = product.pop("cart_id")
         quantity = product.pop("cart_quantity")
         name = product.pop("cart_name")

@@ -1,13 +1,16 @@
 # RAG: semantic search with Chroma.
+import hashlib
+import json
+
 import chromadb
 from chromadb.utils import embedding_functions
 
 from app.config import CHROMA_PATH, EMBEDDING_MODEL
-from app.tools.search import catalog_revision, search_products
+from app.tools.search import search_products
 from app.tools.scoring import build_spec_list
 
 COLLECTION_NAME = "products_multilingual_v3"
-INDEX_VERSION = ":specs-v3"
+INDEX_VERSION = ":specs-v4"
 
 _embedding_function = None
 
@@ -43,6 +46,11 @@ def make_document_text(product):
             f"{product['description']} {specs}.{review}")
 
 
+def _specs_revision(products):
+    records = sorted((p["id"], make_document_text(p)) for p in products)
+    return hashlib.sha256(json.dumps(records, ensure_ascii=False).encode()).hexdigest() + INDEX_VERSION
+
+
 def build_index():
     """Copy every product from SQLite into Chroma (replacing what was there before)."""
     products = search_products()
@@ -60,12 +68,11 @@ def build_index():
                 "category": product["category"],
                 "brand_lower": product["brand"].lower(),
                 "product_id": product["id"],
-                **({"price_egp": product["price_egp"]} if product["price_egp"] is not None else {}),
             }
             for product in products
         ],
     )
-    (CHROMA_PATH / "catalog-revision.txt").write_text(catalog_revision() + INDEX_VERSION, encoding="ascii")
+    (CHROMA_PATH / "catalog-revision.txt").write_text(_specs_revision(products), encoding="ascii")
     return len(products)
 
 
@@ -94,8 +101,14 @@ def semantic_search(text, category=None, max_price=None, brands=None, top_n=6, e
     if eligible_ids == []:
         return []
     stamp = CHROMA_PATH / "catalog-revision.txt"
-    if not stamp.exists() or stamp.read_text(encoding="ascii") != catalog_revision() + INDEX_VERSION:
+    if not stamp.exists() or stamp.read_text(encoding="ascii") != _specs_revision(search_products()):
         return []
+    if max_price:
+        current = [p["id"] for p in search_products(category=category, brands=brands, max_price=max_price)]
+        allow = set(eligible_ids) if eligible_ids is not None else None
+        eligible_ids = [pid for pid in current if allow is None or pid in allow]
+        if not eligible_ids:
+            return []
     collection = get_collection()
     if collection.count() == 0:
         return []
@@ -103,7 +116,7 @@ def semantic_search(text, category=None, max_price=None, brands=None, top_n=6, e
     results = collection.query(
         query_texts=[text],
         n_results=top_n,
-        where=build_filter(category, max_price, brands, eligible_ids),
+        where=build_filter(category, None, brands, eligible_ids),
     )
     return [int(product_id) for product_id in results["ids"][0]]
 
