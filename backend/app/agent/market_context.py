@@ -69,6 +69,39 @@ def _matches(message, previous):
         ram is None or ram == previous.ram)
 
 
+def _offer_reply(rows):
+    """Answer first, then distinguish the earlier result from a fresh check."""
+    def shipping_ar(amount):
+        if amount is None:
+            return "تكلفة الشحن مش معروفة"
+        number = f"{amount:,.2f}".rstrip("0").rstrip(".").translate(
+            str.maketrans("0123456789,.", "٠١٢٣٤٥٦٧٨٩٬٫"))
+        return f"الشحن كان {number} جنيه" if amount else "الشحن كان مجاني"
+
+    def shipping_en(amount):
+        if amount is None:
+            return "The shipping cost wasn't listed"
+        return f"Shipping was EGP {amount:,.2f}".rstrip("0").rstrip(".") if amount else "Shipping was free"
+
+    def store_ar(store):
+        return "أمان ستورز" if store.casefold() == "aman stores" else store
+
+    offers = list(dict.fromkeys((row["store"], row["shipping"]) for row in rows))
+    if len(offers) == 1:
+        store, amount = offers[0]
+        english = f"The offer was from {store}. {shipping_en(amount)}."
+        arabic = f"العرض كان من {store_ar(store)}. {shipping_ar(amount)}."
+    else:
+        english = "These are the stores I found:"
+        arabic = "دي المتاجر اللي لقيت عندها عروض:"
+        for store, amount in offers:
+            english += f"\n{store}: {shipping_en(amount)}."
+            arabic += f"\n{store_ar(store)}: {shipping_ar(amount)}."
+    english += "\nI haven't checked these details again since I showed the offer."
+    arabic += "\nدي بيانات آخر مرة عرضتها لك. ما راجعتش العرض من جديد."
+    return english, arabic
+
+
 def recall(session_id, message, session):
     if not live_offers.configured():
         return None
@@ -103,12 +136,7 @@ def recall(session_id, message, session):
         item = match[0]
         lines = [row for row in item["offers"] if _fresh(row, now)]
         if lines:
-            english = f'{item["label"]} · Earlier offer details (not re-checked):'
-            arabic = f'{item["label"]} · تفاصيل العرض اللي ظهر قبل كده (من غير تحقق جديد):'
-            for row in lines:
-                amount = row["shipping"]
-                english += f'\n{row["store"]} · ' + ("Shipping unknown" if amount is None else f"Shipping: EGP {amount:,.2f}")
-                arabic += f'\n{row["store"]} · ' + ("الشحن غير معروف" if amount is None else f"الشحن: {amount:,.2f} جنيه")
+            english, arabic = _offer_reply(lines)
     is_ar = bool(re.search("[\u0600-\u06ff]", message))
     return {"reply": arabic if is_ar else english, "intent": "other", "presentation": "text",
             "products": [], "comparison": None, "price_sources": [], "preferences": session["preferences"],

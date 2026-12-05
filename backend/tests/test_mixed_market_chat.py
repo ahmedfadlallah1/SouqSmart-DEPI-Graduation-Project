@@ -61,7 +61,8 @@ def test_mixed_comparison_exact_model_scopes_and_follow_up(question, market, fak
     # Same signed-in account, freshly opened client (i.e. not React-only state).
     receipt = send(client("alice"), "mixed", "طب إيه كان اسم المتجر اللي جبت منه عرض Redmi 256GB، والشحن كان معروف؟")
     assert receipt.status_code == 200
-    assert "Aman Stores" in receipt.json()["reply"] and "الشحن غير معروف" in receipt.json()["reply"]
+    assert receipt.json()["reply"].startswith("العرض كان من أمان ستورز. تكلفة الشحن مش معروفة.")
+    assert "ما راجعتش العرض من جديد" in receipt.json()["reply"]
     assert "market_follow_up" not in receipt.json() and len(market) == 1
     assert not fake_llm.calls
     history = alice.get(BASE + "/mixed").json()
@@ -104,3 +105,18 @@ def test_two_store_cards_never_claim_total_when_shipping_is_unknown(market):
     assert len(result["external_searches"]) == 2
     assert all(s["status"] == "results" for s in result["external_searches"])
     assert not result["price_sources"]
+
+
+def test_follow_up_copy_leads_with_store_and_shipping_in_both_languages():
+    en, ar = market_context._offer_reply([{"store": "Aman Stores", "shipping": None}])
+    assert en.startswith("The offer was from Aman Stores. The shipping cost wasn't listed.")
+    assert ar.startswith("العرض كان من أمان ستورز. تكلفة الشحن مش معروفة.")
+    assert "haven't checked" in en and "ما راجعتش" in ar
+    en, ar = market_context._offer_reply([
+        {"store": "Aman Stores", "shipping": 0},
+        {"store": "Aman Stores", "shipping": 0},
+        {"store": "Other Store", "shipping": 60.5},
+    ])
+    assert ar.count("أمان ستورز") == 1
+    assert "الشحن كان مجاني" in ar
+    assert "الشحن كان ٦٠٫٥ جنيه" in ar and "EGP 60.5" in en
