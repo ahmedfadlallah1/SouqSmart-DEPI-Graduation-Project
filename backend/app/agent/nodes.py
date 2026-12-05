@@ -257,9 +257,10 @@ def external_lookup_answer(state, request, catalog_matches=()):
                       "لقيت أكتر من نسخة. اختار النسخة اللي تقصدها عشان ما نقارنش نسخ مختلفة."),
         "empty": ("I checked the external price source but didn't find an in-stock offer that matched the exact model and version with a recent price.",
                   "راجعت مصدر الأسعار الخارجي، بس ملقتش عرض متاح بنفس الموديل والنسخة وسعره متراجع قريب."),
-        "results": ("Here are the offers found through PriceLens for that exact version. Check the final price at the store.",
-                    "دي العروض اللي لقيتها لنفس النسخة من PriceLens. اتأكد من السعر النهائي عند المتجر."),
+        "results": ("I found offers for this exact version.", "لقيت عروض لنفس النسخة."),
     }[status]
+    if status == "results" and len(result.get("offers", [])) == 1:
+        english, arabic = "I found one offer for this exact version.", "لقيت عرض واحد لنفس النسخة."
     fallback = {}
     if status in ("unavailable", "empty") and len(catalog_matches) == 1:
         product = catalog_matches[0]

@@ -21,8 +21,6 @@ export default function LiveOffers({ search, onChoose, busy }) {
     {search.status === "results" && Array.isArray(search.offers) && <div className="market-card">
       <header>
         <strong>{queryName}</strong>
-        <small><a href="https://pricelens.store/" target="_blank" rel="noopener noreferrer">
-          {t("Prices by PriceLens", "الأسعار من PriceLens")}</a></small>
         {search.ranking && <small>{search.ranking === "total"
           ? t("Comparable new offers ranked by price including shipping.", "ترتيب العروض الجديدة المتكافئة شامل الشحن.")
           : t("Comparable new offers ranked by item price. Shipping may change the total.", "ترتيب العروض الجديدة بسعر المنتج؛ الشحن ممكن يغيّر الإجمالي.")}</small>}
@@ -41,9 +39,14 @@ export default function LiveOffers({ search, onChoose, busy }) {
           {!offer.condition && <small>{t("Item condition not confirmed · not ranked", "حالة الجهاز غير مؤكدة · خارج الترتيب")}</small>}
           {offer.conditional && <small>{t("Conditional price · not ranked", "السعر مشروط · خارج الترتيب")}{offer.terms && <> · <bdi>{offer.terms}</bdi></>}</small>}
           <a href={offer.url} target="_blank" rel="noopener noreferrer">
-            {t("View offer via PriceLens", "شوف العرض عبر PriceLens")}</a>
+            {t("View offer", "شوف العرض")}</a>
         </li>)}
       </ul>
+      <footer className="market-source">
+        <small><a href="https://pricelens.store/" target="_blank" rel="noopener noreferrer">
+          {t("Prices by PriceLens", "الأسعار من PriceLens")}</a></small>
+        <small>{t("Check the final price at the store.", "اتأكد من السعر النهائي عند المتجر.")}</small>
+      </footer>
     </div>}
     {search.status !== "results" && search.manual_url?.startsWith("https://www.google.com/search?") && <>
       <a href={search.manual_url} target="_blank" rel="noopener noreferrer">{t("Search Google yourself", "ابحث بنفسك على Google")}</a>

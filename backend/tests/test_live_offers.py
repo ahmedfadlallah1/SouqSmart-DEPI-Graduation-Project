@@ -195,3 +195,19 @@ def test_titleless_market_offers_require_exact_canonical_product_scope(monkeypat
             assert [o["store"] for o in result["offers"]] == ["Scoped"]
             assert result["offers"][0]["condition"] is None
             assert result["offers"][0]["url"] == row["link"]
+
+
+def test_live_answer_puts_result_first_without_repeating_source(monkeypatch):
+    from app.agent.nodes import external_lookup_answer
+
+    request = live_offers.model_request("iPhone 13 Pro Max 128GB")
+    for count, message, expected in [
+        (1, "دور على سعر iPhone 13 Pro Max 128GB", "لقيت عرض واحد لنفس النسخة."),
+        (1, "Find the price of iPhone 13 Pro Max 128GB", "I found one offer for this exact version."),
+        (2, "Find offers for iPhone 13 Pro Max 128GB", "I found offers for this exact version."),
+    ]:
+        result = {"status": "results", "model": request.title, "offers": [{"price": 12000}] * count}
+        monkeypatch.setattr(live_offers, "search_live_offers", lambda *_: result)
+        answer = external_lookup_answer({"user_message": message, "preferences": {}}, request)
+        assert answer["reply"] == expected
+        assert answer["external_search"] == result
