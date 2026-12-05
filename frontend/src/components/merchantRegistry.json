@@ -1,0 +1,335 @@
+[
+  {
+    "aliases": [
+      "Aman Stores",
+      "Aman Store",
+      "Aman",
+      "أمان ستورز",
+      "أمان ستور",
+      "أمان"
+    ],
+    "asset": "aman.png",
+    "hosts": [
+      "aman.eg",
+      "amanstores.com"
+    ],
+    "source": "https://aman.eg/wp-content/themes/aman-holding-theme/assets/icons/logo.png"
+  },
+  {
+    "aliases": [
+      "Jumia",
+      "Jumia Egypt",
+      "Jumia EG",
+      "Jumia.com.eg",
+      "www.jumia.com.eg",
+      "جوميا",
+      "جوميا مصر"
+    ],
+    "asset": "jumia.png",
+    "hosts": [
+      "jumia.com.eg"
+    ],
+    "source": "https://group.jumia.com/download/images/press/hd/logos/jumia-group-logo-high-resolution.png"
+  },
+  {
+    "aliases": [
+      "Noon",
+      "Noon Egypt",
+      "Noon EG",
+      "Noon.com",
+      "www.noon.com",
+      "نون",
+      "نون مصر"
+    ],
+    "asset": "noon.ico",
+    "hosts": [
+      "noon.com"
+    ],
+    "source": "https://f.nooncdn.com/s/app/com/noon/icons/favicon_yellow.ico"
+  },
+  {
+    "aliases": [
+      "Amazon",
+      "Amazon Egypt",
+      "Amazon EG",
+      "Amazon.eg",
+      "www.amazon.eg",
+      "أمازون",
+      "امازون مصر"
+    ],
+    "asset": "amazon.ico",
+    "hosts": [
+      "amazon.eg"
+    ],
+    "source": "https://www.amazon.eg/favicon.ico"
+  },
+  {
+    "aliases": [
+      "B.TECH",
+      "B Tech",
+      "BTech",
+      "B.TECH Egypt",
+      "بي تك",
+      "بي تك مصر"
+    ],
+    "asset": "btech.ico",
+    "hosts": [
+      "btech.com"
+    ],
+    "source": "https://btech.com/favicon.ico"
+  },
+  {
+    "aliases": [
+      "2B",
+      "2B Egypt",
+      "2B.com.eg",
+      "تو بي",
+      "تو بى"
+    ],
+    "asset": "2b.ico",
+    "hosts": [
+      "2b.com.eg"
+    ],
+    "source": "https://2b.com.eg/favicon.ico"
+  },
+  {
+    "aliases": [
+      "Dream 2000",
+      "Dream2000",
+      "Dream 2000 Egypt",
+      "دريم 2000",
+      "دريم ٢٠٠٠",
+      "دريم"
+    ],
+    "asset": "dream2000.png",
+    "hosts": [
+      "dream2000.com"
+    ],
+    "source": "https://dream2000.com/cdn/shop/files/logo_H-PNG.png?v=1779912493&width=180"
+  },
+  {
+    "aliases": [
+      "Compumarts",
+      "Compu Marts",
+      "Compumarts Egypt",
+      "كمبيومارتس",
+      "كومبيومارتس"
+    ],
+    "asset": "compumarts.png",
+    "hosts": [
+      "compumarts.com"
+    ],
+    "source": "https://www.compumarts.com/cdn/shop/files/Compumarts_Logo_Blue.png?v=1739233880&width=180"
+  },
+  {
+    "aliases": [
+      "Tradeline",
+      "Tradeline Stores",
+      "Tradeline Egypt",
+      "تريد لاين",
+      "تريدلاين"
+    ],
+    "asset": "tradeline.png",
+    "hosts": [
+      "tradelinestores.com"
+    ],
+    "source": "https://tradelinestores.com/cdn/shop/files/logo3.png?v=1784731110&width=160"
+  },
+  {
+    "aliases": [
+      "Raneen",
+      "Raneen Egypt",
+      "Raneen.com",
+      "رنين"
+    ],
+    "asset": "raneen.png",
+    "hosts": [
+      "raneen.com"
+    ],
+    "source": "https://www.raneen.com/media/favicon/default/fav.png"
+  },
+  {
+    "aliases": [
+      "CairoVolt",
+      "Cairo Volt",
+      "كايرو فولت",
+      "كايروفولت"
+    ],
+    "asset": "cairovolt.webp",
+    "hosts": [
+      "cairovolt.com"
+    ],
+    "source": "https://cairovolt.com/cairovolt_logo.webp"
+  },
+  {
+    "aliases": [
+      "Games2Egypt",
+      "Games 2 Egypt",
+      "Games Two Egypt",
+      "جيمز تو إيجيبت",
+      "جيمز ٢ إيجيبت"
+    ],
+    "asset": "games2egypt.webp",
+    "hosts": [
+      "games2egypt.com"
+    ],
+    "source": "https://www.games2egypt.com/favicon.ico"
+  },
+  {
+    "aliases": [
+      "Games World Egypt",
+      "GamesWorldEgypt",
+      "Games World",
+      "جيمز وورلد إيجيبت",
+      "جيمز وورلد"
+    ],
+    "asset": "gamesworld.webp",
+    "hosts": [
+      "gamesworldegypt.com"
+    ],
+    "source": "https://www.gamesworldegypt.com/image/cache/catalog/gamesworldegypt/logo/logo-240x100.png"
+  },
+  {
+    "aliases": [
+      "CompuScience",
+      "Compu Science",
+      "CompuScience Egypt",
+      "كمبيو ساينس"
+    ],
+    "asset": "compuscience.webp",
+    "hosts": [
+      "compuscience.com.eg"
+    ],
+    "source": "https://compuscience.com.eg/img/compuscience-logo-1570094682.jpg"
+  },
+  {
+    "aliases": [
+      "Audio Tech Egypt",
+      "AudioTechEgypt",
+      "Audio Tech",
+      "أوديو تك"
+    ],
+    "asset": "audio-tech.webp",
+    "hosts": [
+      "audiotecheg.myshopify.com"
+    ],
+    "source": "https://audiotecheg.myshopify.com/cdn/shop/files/Logo-all-versions-01.png?v=1623161973&width=150"
+  },
+  {
+    "aliases": [
+      "Ennap Egypt",
+      "Ennap",
+      "عناب"
+    ],
+    "asset": "ennap.webp",
+    "hosts": [
+      "ennap.com"
+    ],
+    "source": "https://ennap.com/cdn/shop/files/newwlogo_112x112_2x_png.avif?v=1759301008&width=110"
+  },
+  {
+    "aliases": [
+      "Kimo Store",
+      "KimoStore",
+      "Kimo Store Egypt",
+      "كيمو ستور"
+    ],
+    "asset": "kimo.webp",
+    "hosts": [
+      "kimostore.net"
+    ],
+    "source": "https://kimostore.net/cdn/shop/files/kimo_logo_hen_90x@2x.webp?v=1779626607"
+  },
+  {
+    "aliases": [
+      "Laptop Store Egypt",
+      "Laptop Store",
+      "لابتوب ستور مصر"
+    ],
+    "asset": "laptop-store.webp",
+    "hosts": [
+      "store-eg.com"
+    ],
+    "source": "https://store-eg.com/images/pwa/icon-192.png"
+  },
+  {
+    "aliases": [
+      "MobileMasr Egypt",
+      "MobileMasr",
+      "Mobile Masr",
+      "موبايل مصر"
+    ],
+    "asset": "mobilemasr.webp",
+    "hosts": [
+      "mobilemasr.com"
+    ],
+    "source": "https://mobilemasr.com/apple-touch-icon.png"
+  },
+  {
+    "aliases": [
+      "Raya Shop",
+      "RayaShop",
+      "Raya Shop Egypt",
+      "راية شوب"
+    ],
+    "asset": "rayashop.webp",
+    "hosts": [
+      "rayashop.com"
+    ],
+    "source": "https://www.rayashop.com/_nuxt/img/raya-logo.465f736.png"
+  },
+  {
+    "aliases": [
+      "Technology Valley",
+      "Technology Valley Egypt",
+      "TV-IT",
+      "تكنولوجي فالي"
+    ],
+    "asset": "technology-valley.webp",
+    "hosts": [
+      "tv-it.com"
+    ],
+    "source": "https://tv-it.com/favicon.ico"
+  },
+  {
+    "aliases": [
+      "Kaza",
+      "Kaza Egypt",
+      "Kaza Stores",
+      "كذا",
+      "كذا ستورز"
+    ],
+    "asset": "kaza.webp",
+    "hosts": [
+      "kaza.com.eg"
+    ],
+    "source": "https://kaza.com.eg/pub/media/logo/stores/4/kaza_logo.png"
+  },
+  {
+    "aliases": [
+      "Elghazawy",
+      "El Ghazawy",
+      "Elghazawy Egypt",
+      "الغزاوي",
+      "الغزاوى"
+    ],
+    "asset": "elghazawy.webp",
+    "hosts": [
+      "elghazawy.com"
+    ],
+    "source": "https://elghazawy.com/storage/Setting/DUw87uItvuTG4rffRBfzxLLMpJrlDB6j8A1fLQwj.png"
+  },
+  {
+    "aliases": [
+      "Clikart Store Egypt",
+      "Clikart Store",
+      "Clikart",
+      "كليكارت"
+    ],
+    "wordmark": "CLIKART",
+    "hosts": [
+      "clikartstore.com"
+    ],
+    "source": "https://clikartstore.com/"
+  }
+]

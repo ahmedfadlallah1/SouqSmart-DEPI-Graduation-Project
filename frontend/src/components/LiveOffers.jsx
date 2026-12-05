@@ -32,7 +32,7 @@ export default function LiveOffers({ search, onChoose, busy }) {
         {search.offers.map(offer => <li key={offer.url}>
           <div className="market-entry">
             <div className="market-merchant">
-              <MerchantMark store={offer.store} />
+              <MerchantMark store={offer.store} href={offer.url} />
               <div>
                 <strong><bdi>{offer.store}</bdi></strong>
                 {offer.seller && offer.seller !== offer.store && <small><bdi>{offer.seller}</bdi></small>}

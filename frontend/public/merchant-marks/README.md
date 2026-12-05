@@ -18,3 +18,13 @@ partnership or an affiliate link.
 
 New assets and exact aliases belong in the shared merchant registry. An unknown
 merchant or failed asset shows a neutral shop icon rather than another brand.
+
+For a new merchant, confirm the official store domain and the source of its logo or store icon.
+Save a compact local asset in this directory and add its filename, source, known names and exact
+domains to `frontend/src/components/merchantRegistry.json`. Both catalog evidence and live
+offers use the same registry. Live offers with an intermediary link match by merchant name;
+never use the intermediary logo for the retailer or rewrite the offer link.
+
+Run `node --test frontend/tests/merchantMark.test.mjs` from the project root before deploying
+(requires Python 3 for the catalog coverage check). The test detects new unbranded catalog
+stores. Safqa is the known exception until its exact store provides a verifiable mark.

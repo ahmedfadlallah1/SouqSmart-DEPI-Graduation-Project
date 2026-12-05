@@ -1,17 +1,4 @@
-// A curated local registry. Add a vetted first-party asset and aliases here;
-// never turn a merchant or seller name into a URL.
-const merchants = [
-  ["aman.png", ["Aman Stores", "Aman Store", "Aman", "أمان ستورز", "أمان ستور", "أمان"]],
-  ["jumia.png", ["Jumia", "Jumia Egypt", "Jumia EG", "Jumia.com.eg", "www.jumia.com.eg", "جوميا", "جوميا مصر"]],
-  ["noon.ico", ["Noon", "Noon Egypt", "Noon EG", "Noon.com", "www.noon.com", "نون", "نون مصر"]],
-  ["amazon.ico", ["Amazon", "Amazon Egypt", "Amazon EG", "Amazon.eg", "www.amazon.eg", "أمازون", "امازون مصر"]],
-  ["btech.ico", ["B.TECH", "B Tech", "BTech", "B.TECH Egypt", "بي تك", "بي تك مصر"]],
-  ["2b.ico", ["2B", "2B Egypt", "2B.com.eg", "تو بي", "تو بى"]],
-  ["dream2000.png", ["Dream 2000", "Dream2000", "Dream 2000 Egypt", "دريم 2000", "دريم ٢٠٠٠", "دريم"]],
-  ["compumarts.png", ["Compumarts", "Compu Marts", "Compumarts Egypt", "كمبيومارتس", "كومبيومارتس"]],
-  ["tradeline.png", ["Tradeline", "Tradeline Stores", "Tradeline Egypt", "تريد لاين", "تريدلاين"]],
-  ["raneen.png", ["Raneen", "Raneen Egypt", "Raneen.com", "رنين"]],
-];
+import registry from "./merchantRegistry.json" with { type: "json" };
 
 function key(name) {
   return name.normalize("NFKC").toLowerCase()
@@ -20,8 +7,34 @@ function key(name) {
     .replace(/[\s.()\u2010-\u2015_-]+/gu, "");
 }
 
-const assetsByAlias = new Map(merchants.flatMap(([asset, aliases]) => aliases.map(alias => [key(alias), asset])));
+const aliases = new Map();
+const hosts = new Map();
+for (const entry of registry) {
+  for (const alias of [...entry.aliases, ...entry.hosts]) aliases.set(key(alias), entry);
+  for (const host of entry.hosts) hosts.set(host, entry);
+}
 
-export function merchantMark(store) {
-  return typeof store === "string" ? assetsByAlias.get(key(store)) ?? null : null;
+function linkHost(link) {
+  if (typeof link !== "string" || !link.startsWith("https://") || /[\s\\]/.test(link)) return "";
+  try {
+    const v = new URL(link);
+    if (v.protocol !== "https:" || v.username || v.password || v.port) return "";
+    return v.hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+export function merchantBrand(store, link) {
+  // The storefront is not the individual seller on a marketplace.
+  const label = typeof store === "string" ? store.split(" · ")[0] : "";
+  const named = aliases.get(key(label));
+  const direct = hosts.get(linkHost(link));
+  // Don't show a different retailer's badge when trusted signals disagree.
+  if (named && direct && named !== direct) return null;
+  return named || direct || null;
+}
+
+export function merchantMark(store, link) {
+  return merchantBrand(store, link)?.asset ?? null;
 }

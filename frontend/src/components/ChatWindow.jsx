@@ -450,7 +450,7 @@ export default function ChatWindow({ userId, user, focusComposer }) {
                 <ul className="chat-price-sources">
                   {answer.price_sources.filter(source => source.url?.startsWith("https://")).map(source =>
                     <li key={source.name + source.url}>
-                      <span className="chat-catalog-store">{source.store && <MerchantMark store={source.store} compact />}<span><bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}</span></span>
+                      <span className="chat-catalog-store">{source.store && <MerchantMark store={source.store} href={source.url} compact />}<span><bdi>{source.name}</bdi>{source.store && <> · <bdi>{source.store}</bdi></>}</span></span>
                       {typeof source.checked_on === "string" && source.checked_on && <small className="chat-catalog-evidence-date">
                         {t("Last checked:","آخر تحقق:")} <bdi>{date(source.checked_on, source.checked_on.includes("T"))}
                           {source.checked_on.includes("T") && " UTC"}</bdi>

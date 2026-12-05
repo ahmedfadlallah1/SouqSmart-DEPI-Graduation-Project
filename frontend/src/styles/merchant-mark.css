@@ -7,3 +7,5 @@
 .merchant-mark img { inline-size:100%; block-size:100%; padding:3px; box-sizing:border-box; object-fit:contain; }
 .merchant-mark svg { inline-size:20px; block-size:20px; }
 .merchant-mark--compact svg { inline-size:16px; block-size:16px; }
+.merchant-mark--compact.merchant-mark--logo { inline-size:52px; }
+.merchant-wordmark { color:#111; font-size:.56rem; letter-spacing:.035em; }
