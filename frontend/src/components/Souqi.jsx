@@ -56,7 +56,7 @@ export default function Souqi() {
   const cancelIntro = useRef(null);
   const bubble = useId();
   const announce = stage === "hello";
-  const open = announce || manual;
+  const open = announce || stage === "hello-out" || manual;
   const top = announce || stage === "hello-out";
   const concealed = stage === "waiting" || stage === "dock-out" || stage === "hello-out" || (fast && !manual);
 
@@ -87,11 +87,14 @@ export default function Souqi() {
       try { return greetedThisPageLoad || window.sessionStorage.getItem("souqi-greeting-v2") === "1"; }
       catch { return greetedThisPageLoad; }
     }
-    function finishGreeting() {
+    function finishGreeting(soft = false) {
       if (stageRef.current === "dock") return;
       window.clearTimeout(phaseTimer);
       remember();
-      change("dock");
+      if (soft && !preference.matches && stageRef.current !== "waiting") {
+        change(stageRef.current.startsWith("hello") ? "hello-out" : "dock-out");
+        after(240, () => change("dock"));
+      } else change("dock");
     }
     cancelIntro.current = finishGreeting;
 
@@ -141,7 +144,7 @@ export default function Souqi() {
       const step = souqiScrollStep(sample, next);
       if (!step.moved) return;
       sample = next;
-      if (stageRef.current !== "dock" && (step.fast || Math.abs(next.y - startY) >= 12)) finishGreeting();
+      if (stageRef.current !== "dock" && (step.fast || Math.abs(next.y - startY) >= 12) && !stageRef.current.endsWith("-out")) finishGreeting(true);
       if (preference.matches) { queue(); return; }
       if (step.fast && !hiddenForScroll) {
         hiddenForScroll = true;
@@ -217,7 +220,7 @@ export default function Souqi() {
   return <div className="souqi-viewport">
     <aside ref={widget} className="souqi" data-stage={stage} data-top={top ? "" : undefined}
       data-concealed={concealed ? "" : undefined} data-manual={manual ? "" : undefined}
-      aria-hidden={concealed || undefined}
+      aria-hidden={concealed || undefined} inert={concealed ? "" : undefined}
       aria-label={t("Souqi, shopping assistant", "سوقي، مساعد التسوق")}
       onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); dismiss(); } }}>
       <button type="button" ref={trigger} className="souqi-trigger" tabIndex={concealed ? -1 : 0}
