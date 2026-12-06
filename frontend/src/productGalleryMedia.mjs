@@ -59,7 +59,7 @@ const mediaByName = new Map([
 // sold by the current listing. Do not carry this Lightning image into the detail gallery.
 const omitted = new Set(["Apple AirPods Pro 2"]);
 
-export function getApprovedGalleryMedia(product) {
+export function getProductGalleryMedia(product) {
   const art = artByName.get(product?.name);
   if (!art || product.brand !== art.brand || product.category !== art.category || omitted.has(art.name)) return [];
   if (art.name === "Apple MacBook Air M2" && product.screen_inches != null && Number(product.screen_inches) !== 13.6) return [];
@@ -83,28 +83,6 @@ export function getApprovedGalleryMedia(product) {
     changesAr: art.author ? "تم تصغير الصورة للكتالوج." : undefined,
     modelNote, modelNoteAr,
   }];
-}
-
-export function getProductIllustration(product) {
-  const name = product?.name || "";
-  const kind = product?.category === "phones" ? "phone" :
-    product?.category === "laptops" ? "laptop" :
-    product?.category === "headphones" ?
-      (/\b(?:airpods|buds\w*|earbuds?|tws|wf-|r50i|r100|liberty|space a\d)\b/i.test(name) ? "earbuds" : "headphones") :
-      "device";
-  return {
-    src: base + "product-illustrations/" + kind + ".svg",
-    width: 880, height: 660, illustrative: true, categoryFallback: true,
-    alt: name ? name + " — representative category illustration" : "Representative product illustration",
-    altAr: name ? "صورة توضيحية لفئة المنتج: " + name : "صورة توضيحية لفئة المنتج",
-    modelNote: "Shows the product category, not the exact model, color, or configuration.",
-    modelNoteAr: "الصورة بتوضح فئة المنتج، مش الموديل أو اللون أو النسخة بالتحديد.",
-  };
-}
-
-export function getProductGalleryMedia(product) {
-  const approved = getApprovedGalleryMedia(product);
-  return approved.length ? approved : [getProductIllustration(product)];
 }
 
 export const mediaForProduct = getProductGalleryMedia;
