@@ -1,5 +1,5 @@
 import { usePrefs } from "../preferences.jsx";
-import ProductArtwork, { mediaForProduct } from "./ProductArtwork.jsx";
+import ProductArtwork from "./ProductArtwork.jsx";
 
 export default function ComparisonTable({ comparison }) {
   const { t,nf,label,specLabel } = usePrefs();
@@ -7,7 +7,7 @@ export default function ComparisonTable({ comparison }) {
     <table className="comparison">
       <thead><tr><th scope="col">{t("Specification","المواصفة")}</th>
         {comparison.product_names.map(name => <th key={name} scope="col">
-          {mediaForProduct({name}) && <ProductArtwork product={{name,category:comparison.category}} compact />}
+          <ProductArtwork product={{name,category:comparison.category}} compact />
           <bdi>{name}</bdi>
         </th>)}
       </tr></thead>
