@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
-import { easeSouqiPosition, souqiScrollTarget } from "../souqiMotion.mjs";
+import { SOUQI_IDLE_MS, souqiScrollStep } from "../souqiMotion.mjs";
 import "../styles/souqi.css";
 
 let greetedThisPageLoad = false;
@@ -45,229 +45,160 @@ function SouqiArt({ arm }) {
 
 export default function Souqi() {
   const { t } = usePrefs();
-  const [open, setOpen] = useState(false);
-  const [peeking, setPeeking] = useState(false);
-  const greetFromAbove = useRef(!greetedThisPageLoad);
+  const [stage, setStage] = useState("waiting");
   const [manual, setManual] = useState(false);
+  const [fast, setFast] = useState(false);
+  const stageRef = useRef("waiting");
   const trigger = useRef(null);
   const arm = useRef(null);
-  const animation = useRef(null);
-  const motion = useRef(null);
+  const panel = useRef(null);
   const widget = useRef(null);
+  const cancelIntro = useRef(null);
   const bubble = useId();
-
-  const wave = useCallback(() => {
-    if (document.hidden || motion.current?.matches || !arm.current) return;
-    animation.current?.cancel();
-    animation.current = arm.current.animate([
-      { transform:"rotate(0deg)", offset:0 },
-      { transform:"rotate(-23deg)", offset:0.15 },
-      { transform:"rotate(17deg)", offset:0.34 },
-      { transform:"rotate(0deg)", offset:0.5 },
-      { transform:"rotate(-23deg)", offset:0.65 },
-      { transform:"rotate(17deg)", offset:0.84 },
-      { transform:"rotate(0deg)", offset:1 },
-    ], { duration:1500, easing:"ease-in-out" });
-    return animation.current;
-  }, []);
-
-  useEffect(() => {
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    motion.current = preference;
-    let timer, introDelay, frame, generation = 0;
-    function refresh() {
-      const request = ++generation;
-      window.clearInterval(timer);
-      window.clearTimeout(introDelay);
-      window.cancelAnimationFrame(frame);
-      animation.current?.cancel();
-      if (document.hidden || preference.matches) return;
-      frame = window.requestAnimationFrame(() => {
-        function schedule() {
-          if (request === generation && !document.hidden && !preference.matches) {
-            timer = window.setInterval(wave, 8000);
-          }
-        }
-        function greet() {
-          const intro = wave();
-          // Anchor repeats to the first painted wave.
-          if (intro) intro.ready.then(schedule, schedule);
-        }
-        if (greetFromAbove.current) {
-          greetFromAbove.current = false;
-          introDelay = window.setTimeout(greet, 1400);
-        } else greet();
-      });
-    }
-    refresh();
-    document.addEventListener("visibilitychange", refresh);
-    preference.addEventListener("change", refresh);
-    return () => {
-      generation++;
-      window.clearTimeout(introDelay);
-      window.clearInterval(timer);
-      window.cancelAnimationFrame(frame);
-      animation.current?.cancel();
-      document.removeEventListener("visibilitychange", refresh);
-      preference.removeEventListener("change", refresh);
-      motion.current = null;
-    };
-  }, [wave]);
+  const announce = stage === "hello";
+  const open = announce || manual;
+  const top = announce || stage === "hello-out";
+  const concealed = stage === "waiting" || stage === "dock-out" || stage === "hello-out" || (fast && !manual);
 
   useEffect(() => {
     const mascot = widget.current;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const canHover = window.matchMedia("(hover: hover)");
-    let lastScroll = Math.max(0, window.scrollY);
-    let lastInput = performance.now(), lastFrame = 0, frame = 0;
-    let position = 0, target = 0;
+    const header = document.querySelector(".topbar");
+    const results = document.querySelector(".home-results");
+    let phaseTimer = 0, settleTimer = 0, layoutFrame = 0;
+    let hiddenForScroll = false;
+    let sample = {y: Math.max(0, window.scrollY), time: performance.now()};
+    const startY = sample.y;
 
-    function update(now) {
-      const elapsed = lastFrame ? now - lastFrame : 16;
-      lastFrame = now;
-      const paused = mascot.contains(document.activeElement) || (canHover.matches && mascot.matches(":hover"));
-      if (paused || now - lastInput > 130) target = 0;
-      position = easeSouqiPosition(position, target, elapsed);
-      mascot.style.setProperty("--souqi-rise", `${position.toFixed(2)}px`);
-      frame = position === target && target === 0 ? 0 : window.requestAnimationFrame(update);
-      if (!frame) lastFrame = 0;
+    function change(next) {
+      stageRef.current = next;
+      setStage(next);
     }
-
-    function onScroll() {
-      const now = performance.now();
-      const next = Math.max(0, window.scrollY);
-      target = souqiScrollTarget(next - lastScroll, now - lastInput, window.innerWidth <= 640, next === 0);
-      lastScroll = next;
-      lastInput = now;
-      if (!frame && !preference.matches && !document.hidden && (target || position)) frame = window.requestAnimationFrame(update);
+    function after(delay, action) {
+      window.clearTimeout(phaseTimer);
+      phaseTimer = window.setTimeout(action, delay);
     }
-
-    function reset() {
-      window.cancelAnimationFrame(frame);
-      frame = lastFrame = position = target = 0;
-      lastScroll = Math.max(0, window.scrollY);
-      lastInput = performance.now();
-      mascot.style.removeProperty("--souqi-rise");
+    function remember() {
+      greetedThisPageLoad = true;
+      try { window.sessionStorage.setItem("souqi-greeting-v2", "1"); } catch {}
     }
-
-    window.addEventListener("scroll", onScroll, { passive:true });
-    preference.addEventListener("change", reset);
-    document.addEventListener("visibilitychange", reset);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      preference.removeEventListener("change", reset);
-      document.removeEventListener("visibilitychange", reset);
-      reset();
-    };
-  }, []);
-
-  // Use the viewport edge without blocking catalog prices or controls on narrow layouts.
-  useEffect(() => {
-    const mascot = widget.current;
-    const button = trigger.current;
-    const products = document.querySelector(".home-results");
-    let frame = 0;
-    const padding = 10;
-    function place() {
-      frame = 0;
-      const viewport = mascot.parentElement;
-      const width = button.offsetWidth;
-      const height = button.offsetHeight;
-      const left = mascot.offsetLeft;
-      const viewportHeight = viewport.clientHeight;
-      const bottom = mascot.offsetTop + height;
-      const nearby = Array.from(products?.querySelectorAll(blockedBy) || [], el => el.getBoundingClientRect())
-        .filter(rect => rect.width && rect.height && rect.left < left + width + padding &&
-          rect.right > left - padding && rect.bottom > 74 && rect.top < viewportHeight);
-      // Check both ends of the directional glide before setting the dock.
-      const glide = viewport.clientWidth <= 640 ? 14 : 28;
-      let rise = 0;
-      for (const rect of nearby.sort((a, b) => b.bottom - a.bottom)) {
-        if (rect.top < bottom - rise + padding && rect.bottom > bottom - rise - height - glide - padding) {
-          rise = bottom - rect.top + padding;
-        }
-      }
-      const hasRoom = bottom - rise - height - glide >= 72;
-      // If there is no safe lane, temporarily yield; retain keyboard focus when active.
-      const focused = mascot.contains(document.activeElement);
-      mascot.toggleAttribute("data-yield", !hasRoom && !focused);
-      mascot.style.setProperty("--souqi-clearance", hasRoom ? `-${rise}px` : "0px");
+    function seen() {
+      try { return greetedThisPageLoad || window.sessionStorage.getItem("souqi-greeting-v2") === "1"; }
+      catch { return greetedThisPageLoad; }
     }
-    function queue() {
-      if (!frame) frame = window.requestAnimationFrame(place);
+    function finishGreeting() {
+      if (stageRef.current === "dock") return;
+      window.clearTimeout(phaseTimer);
+      remember();
+      change("dock");
     }
-    const observer = new ResizeObserver(queue);
-    observer.observe(document.body);
-    if (products) observer.observe(products);
-    window.addEventListener("scroll", queue, { passive:true });
-    window.addEventListener("resize", queue);
-    mascot.addEventListener("focusout", queue);
-    queue();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", queue);
-      window.removeEventListener("resize", queue);
-      mascot.removeEventListener("focusout", queue);
-      window.cancelAnimationFrame(frame);
-    };
-  }, []);
+    cancelIntro.current = finishGreeting;
 
-  // Run once per full page load, not once per Chrome tab/session. Don't spend
-  // the greeting in a hidden tab or repeat it when returning from chat.
-  useEffect(() => {
-    if (greetedThisPageLoad) return;
-    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const startScroll = window.scrollY;
-    let timer;
-    function planGreeting() {
-      window.clearTimeout(timer);
-      if (greetedThisPageLoad) return;
-      if (document.hidden) {
-        greetFromAbove.current = true;
-        setPeeking(false);
-        setOpen(false);
+    function finishHello() {
+      if (mascot.contains(document.activeElement) || (canHover.matches && mascot.matches(":hover"))) {
+        after(150, finishHello);
         return;
       }
-      timer = window.setTimeout(() => {
-        if (greetedThisPageLoad || document.hidden) return;
-        setOpen(true);
-        if (preference.matches) greetedThisPageLoad = true;
-        else setPeeking(true);
-      }, 520);
+      change("hello-out");
+      after(240, () => change("dock"));
     }
-    function yieldToScroll() {
-      if (greetedThisPageLoad || Math.abs(window.scrollY - startScroll) < 12) return;
-      greetedThisPageLoad = true;
-      window.clearTimeout(timer);
-      setPeeking(false);
-      setOpen(false);
+    function playGreeting() {
+      if (document.hidden || preference.matches || window.scrollY > 12) return finishGreeting();
+      remember();
+      change("intro-dock");
+      after(450, () => {
+        change("dock-out");
+        after(240, () => {
+          change("hello");
+          after(3000, finishHello);
+        });
+      });
+    }
+
+    // Keep the dock in one place. If a product control occupies the corner on
+    // a narrow layout, yield instead of shifting the robot to another row.
+    function place() {
+      layoutFrame = 0;
+      if (header) mascot.style.setProperty("--souqi-header-end", Math.ceil(header.getBoundingClientRect().bottom) + "px");
+      const view = mascot.parentElement;
+      const size = trigger.current.getBoundingClientRect();
+      const width = size.width, height = size.height;
+      const inset = view.clientWidth <= 640 ? 8 : 20;
+      const right = view.clientWidth - inset, bottom = view.clientHeight - inset;
+      const near = results && Array.from(results.querySelectorAll(blockedBy)).some(el => {
+        const r = el.getBoundingClientRect();
+        return r.width && r.height && r.left < right + 6 && r.right > right - width - 6 &&
+          r.top < bottom + 6 && r.bottom > bottom - height - 6;
+      });
+      mascot.toggleAttribute("data-yield", Boolean(near) && !mascot.contains(document.activeElement));
+    }
+    function queue() {
+      if (!layoutFrame) layoutFrame = window.requestAnimationFrame(place);
+    }
+    function onScroll() {
+      const next = {y: Math.max(0, window.scrollY), time: performance.now()};
+      const step = souqiScrollStep(sample, next);
+      if (!step.moved) return;
+      sample = next;
+      if (stageRef.current !== "dock" && (step.fast || Math.abs(next.y - startY) >= 12)) finishGreeting();
+      if (preference.matches) { queue(); return; }
+      if (step.fast && !hiddenForScroll) {
+        hiddenForScroll = true;
+        setFast(true);
+      }
+      if (hiddenForScroll) {
+        window.clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(() => {
+          hiddenForScroll = false;
+          queue();
+          setFast(false);
+        }, SOUQI_IDLE_MS);
+      } else queue();
     }
     function onPreference() {
       if (!preference.matches) return;
-      if (widget.current?.hasAttribute("data-peek")) {
-        greetedThisPageLoad = true;
-        setPeeking(false);
-      }
+      window.clearTimeout(settleTimer);
+      hiddenForScroll = false;
+      setFast(false);
+      finishGreeting();
+      queue();
     }
-    document.addEventListener("visibilitychange", planGreeting);
-    window.addEventListener("scroll", yieldToScroll, { passive:true });
+    function onVisibility() {
+      if (document.hidden) finishGreeting();
+      else queue();
+    }
+
+    const observer = new ResizeObserver(queue);
+    observer.observe(document.body);
+    if (results) observer.observe(results);
+    if (header) observer.observe(header);
+    window.addEventListener("scroll", onScroll, { passive:true });
+    window.addEventListener("resize", queue);
+    mascot.addEventListener("focusout", queue);
     preference.addEventListener("change", onPreference);
-    planGreeting();
+    document.addEventListener("visibilitychange", onVisibility);
+    queue();
+    if (seen() || preference.matches || startY > 12 || document.hidden) change("dock");
+    else after(520, playGreeting);
     return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", planGreeting);
-      window.removeEventListener("scroll", yieldToScroll);
+      cancelIntro.current = null;
+      observer.disconnect();
+      window.clearTimeout(phaseTimer);
+      window.clearTimeout(settleTimer);
+      window.cancelAnimationFrame(layoutFrame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", queue);
+      mascot.removeEventListener("focusout", queue);
       preference.removeEventListener("change", onPreference);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!manual) return;
     function outside(event) {
-      if (!widget.current?.contains(event.target)) {
-        setOpen(false);
-        setManual(false);
-      }
+      if (!widget.current?.contains(event.target)) setManual(false);
     }
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
@@ -275,45 +206,38 @@ export default function Souqi() {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
-  }, [open]);
+  }, [manual]);
 
   function dismiss() {
-    greetedThisPageLoad = true;
-    setPeeking(false);
+    cancelIntro.current?.();
     setManual(false);
-    setOpen(false);
     trigger.current?.focus({ preventScroll:true });
   }
-  function showWelcome(event) {
-    greetedThisPageLoad = true;
-    if (!event.detail) wave(); // Keyboard and assistive-technology activation.
-    setPeeking(false);
-    setManual(!open || !manual);
-    setOpen(!open || !manual);
-  }
-  return <div className="souqi-viewport"><aside ref={widget} className="souqi" data-peek={peeking ? "" : undefined}
-    onAnimationEnd={event => {
-      if (event.target !== event.currentTarget || event.animationName !== "souqi-peek") return;
-      greetedThisPageLoad = true;
-      setPeeking(false);
-      if (!manual) setOpen(false);
-    }} aria-label={t("Souqi, shopping assistant","سوقي، مساعد التسوق")}
-    onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); dismiss(); } }}>
-    <button type="button" ref={trigger} className="souqi-trigger" aria-expanded={open}
-      aria-controls={bubble} aria-label={t("Souqi","سوقي")} onClick={showWelcome}
-      onPointerEnter={event => { if (event.pointerType === "mouse" || event.pointerType === "pen") wave(); }}
-      onPointerDown={event => { if (event.pointerType === "touch") wave(); }}>
-      <SouqiArt arm={arm} />
-    </button>
-    <section id={bubble} className="souqi-bubble" hidden={!open} aria-label={t("Welcome from Souqi","ترحيب من سوقي")}>
-      <button className="souqi-close" type="button" onClick={dismiss} aria-label={t("Close welcome","إغلاق الترحيب")}>
-        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16">
-          <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-        </svg>
+
+  return <div className="souqi-viewport">
+    <aside ref={widget} className="souqi" data-stage={stage} data-top={top ? "" : undefined}
+      data-concealed={concealed ? "" : undefined} data-manual={manual ? "" : undefined}
+      aria-hidden={concealed || undefined}
+      aria-label={t("Souqi, shopping assistant", "سوقي، مساعد التسوق")}
+      onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); dismiss(); } }}>
+      <button type="button" ref={trigger} className="souqi-trigger" tabIndex={concealed ? -1 : 0}
+        aria-expanded={open} aria-controls={bubble} aria-label={t("Souqi", "سوقي")}
+        onClick={() => {
+          if (announce) { panel.current?.querySelector(".souqi-chat")?.focus(); return; }
+          cancelIntro.current?.();
+          setManual(value => !value);
+        }}>
+        <SouqiArt arm={arm} />
       </button>
-      <p>{t("Hi 👋 I’m Souqi, your shopping assistant. What’s your budget?",
-        "أهلًا 👋 أنا سوقي، مساعدك في التسوّق. بتدوّر على جهاز في حدود كام؟")}</p>
-      <a className="souqi-chat" href="#/chat?focus=1" onClick={() => { greetedThisPageLoad = true; }}>{t("Let’s chat","يلا نتشات")}</a>
-    </section>
-  </aside></div>;
+      <section ref={panel} id={bubble} className="souqi-bubble" hidden={!open} aria-label={t("Welcome from Souqi", "ترحيب من سوقي")}>
+        <button className="souqi-close" type="button" onClick={dismiss} aria-label={t("Close welcome", "اقفل الترحيب")}>
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16">
+            <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </svg>
+        </button>
+        <p>{t("Hi, I’m Souqi 👋 Want to find something together?", "هاي، أنا سوقي 👋 تحب ندوّر على حاجة سوا؟")}</p>
+        <a className="souqi-chat" href="#/chat?focus=1">{t("Open chat", "افتح الشات")}</a>
+      </section>
+    </aside>
+  </div>;
 }
