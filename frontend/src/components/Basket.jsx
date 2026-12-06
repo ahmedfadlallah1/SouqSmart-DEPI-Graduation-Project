@@ -4,13 +4,13 @@ import Icon from "./Icon.jsx";
 import { fetchProducts } from "../api.js";
 import { useShop } from "../shop.jsx";
 import { purchasePrice } from "../catalogOffer.mjs";
+import { addPlanProduct, MAX_PLAN_QUANTITY, normalizePlan, planTotals, updatePlanQuantity } from "../shoppingPlan.mjs";
 
 const key = "souqsmart:basket:v1";
 const event = "souqsmart-basket-updated";
 function read() {
   try {
-    const value = JSON.parse(localStorage.getItem(key));
-    if (value && Array.isArray(value.items)) return value;
+    return normalizePlan(JSON.parse(localStorage.getItem(key)));
   } catch { /* invalid or disabled storage */ }
   return { budget: "", items: [] };
 }
@@ -21,8 +21,8 @@ function write(basket) {
 export function addToBasket(product) {
   if (purchasePrice(product) == null) return;
   const basket = read();
-  const { id, name, category } = product;
-  write({ ...basket, items: [...basket.items.filter(x => x.category !== category), { id, name, category }] });
+  const next = addPlanProduct(basket, product);
+  if (next !== basket) write(next);
 }
 export function useBasket() {
   const [basket, setBasket] = useState(read);
@@ -55,11 +55,9 @@ export function Basket() {
     const currentPrice = current ? purchasePrice(current) : null;
     return { ...saved, price_egp: currentPrice };
   });
-  const total = items.reduce((sum,p) => sum + Math.round((p.price_egp ?? 0) * 100), 0) / 100;
-  const missingPrices = items.some(item => item.price_egp == null);
+  const { total, quantity, missingPrices, remaining } = planTotals(items, basket.budget);
   const loadingPrices = !currentCatalog && !catalogError;
-  const budget = Number(basket.budget);
-  const remaining = budget - total;
+
 
   async function transferToCart() {
     if (!items.length || missingPrices || busy || loading || inFlight.current) return;
@@ -71,7 +69,7 @@ export function Basket() {
     setFeedback({ type: "pending" });
     try {
       const result = await addPlan(basket.items);
-      setFeedback(result ? { type: "success", count: basket.items.length } : null);
+      setFeedback(result ? { type: "success", count: quantity } : null);
     } catch {
       setFeedback({ type: "error" });
     } finally {
@@ -80,19 +78,26 @@ export function Basket() {
   }
 
   return <details className="shopping-basket">
-    <summary><Icon name="basket" size={18} /><strong>{t("Shopping plan","خطة المشتريات")} ({nf(basket.items.length)})</strong>
+    <summary><Icon name="basket" size={18} /><strong>{t("Shopping plan","خطة المشتريات")} ({nf(quantity)})</strong>
       <bdi>{items.length && loadingPrices ? "…" : price(total)}</bdi></summary>
     <div className="basket-content">
-      <p>{t("Plan your budget with one product per category. A new choice replaces the previous one in the plan. Nothing goes to your cart until you add it.",
-        "خطّط لميزانيتك بمنتج واحد لكل فئة. الاختيار الجديد بيستبدل القديم في الخطة. المنتجات مش بتروح للسلة إلا لما تضيفها.")}</p>
-      <label>{t("Total budget","الميزانية الكلية")} <input type="number" min="0" value={basket.budget}
+      <p>{t("Group any products in one budget, including several from the same category. Use + and − to adjust quantities. Nothing goes to your cart until you add it.",
+        "جمّع المنتجات اللي عايزها في ميزانية واحدة، حتى لو من نفس الفئة. غيّر الكمية بزرار + أو −. مفيش حاجة بتروح للسلة إلا لما تضيف الخطة.")}</p>
+      <label>{t("Total budget","الميزانية الكلية")} <input type="number" min="0" step="0.01" value={basket.budget}
         onChange={e => write({ ...basket, budget:e.target.value })} /></label>
       {!basket.items.length && <p>{t("Your plan is empty.","خطتك فاضية.")}</p>}
       {items.length > 0 && <ul>{items.map(p => <li key={p.id}>
-        <bdi>{p.name}</bdi><bdi>{p.price_egp == null ? t("Unverified price","السعر مش متحقق") : price(p.price_egp)}</bdi><button type="button" className="secondary" onClick={() =>
+        <bdi>{p.name}</bdi><bdi>{p.price_egp == null ? t("No orderable verified price","مفيش سعر موثّق لعرض متاح") : price(Math.round(p.price_egp * 100) * p.quantity / 100)}</bdi>
+        <div className="plan-quantity" role="group" aria-label={t("Quantity","الكمية") + ": " + p.name}>
+          <button type="button" className="secondary" disabled={p.quantity <= 1} aria-label={t("Decrease quantity","قلّل الكمية") + ": " + p.name}
+            onClick={() => write(updatePlanQuantity(read(), p.id, -1))}>−</button>
+          <output aria-live="polite">{nf(p.quantity)}</output>
+          <button type="button" className="secondary" disabled={p.quantity >= MAX_PLAN_QUANTITY} aria-label={t("Increase quantity","زوّد الكمية") + ": " + p.name}
+            onClick={() => write(updatePlanQuantity(read(), p.id, 1))}>+</button>
+        </div><button type="button" className="secondary" onClick={() =>
           write({ ...basket, items:basket.items.filter(x => x.id !== p.id) })}>{t("Remove from plan","شيل من الخطة")}</button>
       </li>)}</ul>}
-      {budget > 0 && !missingPrices && <p>{remaining >= 0 ? t("Budget left","المتبقي من الميزانية") : t("Over budget","الزيادة عن الميزانية")}: <bdi>{price(Math.abs(remaining))}</bdi></p>}
+      {remaining !== null && <p>{remaining >= 0 ? t("Budget left","المتبقي من الميزانية") : t("Over budget","الزيادة عن الميزانية")}: <bdi>{price(Math.abs(remaining))}</bdi></p>}
       {missingPrices && <p role="status">{loadingPrices
         ? t("Checking current catalog prices.","براجع أسعار الكتالوج الحالية.")
         : t("The subtotal includes only items available to order at a verified price. Remove other items before adding the plan to your cart.",

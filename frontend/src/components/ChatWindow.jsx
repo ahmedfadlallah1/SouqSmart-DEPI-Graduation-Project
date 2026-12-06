@@ -467,7 +467,7 @@ export default function ChatWindow({ userId, user, focusComposer }) {
                   <p className="chat-catalog-evidence-label"><strong>{t("From the catalog","من الكتالوج")}</strong></p>
                   {answer.products?.length > 0 && <div className="cards">
                     {answer.products.map(product => <ProductCard key={product.id} product={product} placement="chat"
-                      selectedId={basket.items.find(item=>item.category===product.category)?.id} onAdd={() => addToBasket(product)} />)}
+                      inPlan={basket.items.some(item => item.id === Number(product.id))} onAdd={() => addToBasket(product)} />)}
                   </div>}
                   {answer.comparison && <ComparisonTable comparison={answer.comparison} />}
                 </div>}

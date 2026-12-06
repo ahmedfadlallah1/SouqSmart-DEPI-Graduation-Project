@@ -85,6 +85,9 @@ h1,h2,h3,p { margin:0; }
 .shopping-basket summary::after { content:"＋"; color:var(--accent); }
 .shopping-basket[open] summary::after { content:"−"; }
 .basket-content { display:grid; gap:8px; margin-top:8px; }
+.plan-quantity { display:inline-flex; align-items:center; gap:8px; }
+.plan-quantity button { min-width:44px; min-height:44px; padding:4px; }
+.plan-quantity output { min-width:2ch; text-align:center; }
 .basket-content input { width:min(160px,100%); }
 .basket-content ul { margin:0; padding:0; list-style:none; }
 .basket-content li { display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:5px 0; border-bottom:1px solid var(--stroke); }

@@ -6,7 +6,7 @@
 | 2 | Cheapest becomes best value | Separate price, battery and value handling; use catalog numbers. |
 | 3 | Named comparison ignores priorities | Score using the shopper's saved priorities and maximum budget. |
 | 4 | Hard requirements and ranges | SQL price min/max and required ANC, tested with the structured endpoint logic. |
-| 5 | No shared shopping budget | Use the browser's list to add one product per category, replace/remove and see the remaining amount. |
+| 5 | No shared shopping budget | Use the browser's list to add two products from the same category, adjust quantities, remove an item, and see the remaining or excess amount. |
 | 6 | Ambiguous or missing names | Ask which variant when multiple match, report missing names and show confirmed products. |
 | 7 | History lost after refresh | Save history to SQLite scoped to the signed-in user and restore the selected conversation in the browser. |
 | 8 | Arabic replies and visible markup | Localized catalog replies, automatic text direction and safe bold rendering. |

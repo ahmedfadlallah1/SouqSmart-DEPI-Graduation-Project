@@ -4,6 +4,8 @@ import {
   shopConfirmOrder, shopListOrders, shopGetOrder,
 } from "./api.js";
 
+import { planCartRows } from "./shoppingPlan.mjs";
+
 const ShopContext = createContext(null);
 export const emptyCart = {items:[], total_quantity:0, total_egp:0, revision:null, can_checkout:false};
 
@@ -75,7 +77,7 @@ export function ShopProvider({ user, children }) {
     });
   }
   const addToCart = (product, quantity = 1) => addRows([{product_id:Number(product.id), quantity}]);
-  const addPlan = products => addRows(products.map(product => ({product_id:Number(product.id), quantity:1})));
+  const addPlan = products => addRows(planCartRows(products));
   async function setQuantity(productId, quantity) {
     return mutate(async () => {
       const result = await shopSetCart(productId, quantity);

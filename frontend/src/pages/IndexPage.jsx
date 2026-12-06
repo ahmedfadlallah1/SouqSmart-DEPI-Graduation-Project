@@ -114,10 +114,10 @@ export default function IndexPage() {
   matches.sort((a,b) => Number(purchasePrice(a) == null) - Number(purchasePrice(b) == null) ||
     (verifiedPrice(a) == null)-(verifiedPrice(b) == null) ||
     (verifiedPrice(a)-verifiedPrice(b))*(order==="price-high" ? -1 : 1) || a.id-b.id);
-  const selected = Object.fromEntries(basket.items.map(item => [item.category,item.id]));
+  const selected = new Set(basket.items.map(item => item.id));
   const useAdPlacement = hasCatalogAdvertisement() && matches.length > CATALOG_AD_AFTER;
   const card = product => (
-    <ProductCard key={product.id} product={product} selectedId={selected[product.category]} onAdd={()=>addToBasket(product)} onCompare={()=>toggleCompare(product)}
+    <ProductCard key={product.id} product={product} inPlan={selected.has(Number(product.id))} onAdd={()=>addToBasket(product)} onCompare={()=>toggleCompare(product)}
       compared={compareIds.includes(product.id)} compareDisabled={compared.length >= 3 && compared[0].category === product.category} />
   );
 

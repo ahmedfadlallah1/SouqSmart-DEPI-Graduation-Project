@@ -10,7 +10,7 @@ import ProductArtwork, { ProductArtworkCredit } from "./ProductArtwork.jsx";
 
 const highlight = { phones:["Battery","RAM","Camera"], laptops:["Processor","RAM","Storage"], headphones:["Battery life","Noise cancelling"] };
 
-export default function ProductCard({ product, rank, onAdd, selectedId, onCompare, compared = false, compareDisabled = false, placement = "catalog" }) {
+export default function ProductCard({ product, rank, onAdd, inPlan = false, onCompare, compared = false, compareDisabled = false, placement = "catalog" }) {
   const { t, label, nf, date } = usePrefs();
   const reasonId = useId();
   const detailHref = hrefForProduct(product.id);
@@ -38,8 +38,6 @@ export default function ProductCard({ product, rank, onAdd, selectedId, onCompar
   function row([key, value, unit]) {
     return <div key={key} className="spec-line"><dt>{label(key)}</dt><dd><bdi>{typeof value === "number" ? nf(value) : value}</bdi>{unit && <> <bdi>{label(unit)}</bdi></>}</dd></div>;
   }
-  const selected = selectedId != null && selectedId === product.id;
-  const replaces = selectedId != null && !selected;
   return <article className="card product-card">
     <div className="product-card-media">{detailHref
       ? <a className="product-image-link" href={detailHref} aria-label={t("View product details", "افتح تفاصيل المنتج") + ": " + product.name}
@@ -74,9 +72,9 @@ export default function ProductCard({ product, rank, onAdd, selectedId, onCompar
         onClick={() => run(() => addToCart(product), t("Added to cart.", "اتضاف للسلة."))}>
         <Icon name="cart" size={17} />{t("Add to cart","أضف للسلة")}
       </button>}
-      {onAdd && <button type="button" className="secondary product-action" aria-describedby={noOffer ? reasonId : undefined} disabled={noOffer || selected} onClick={onAdd}>
-        <Icon name={replaces ? "swap" : "plus"} size={17} />
-        {selected ? t("In your plan","موجود في الخطة") : replaces ? t("Replace in plan","استبدل في الخطة") : t("Add to plan","أضف للخطة")}
+      {onAdd && <button type="button" className="secondary product-action" aria-describedby={noOffer ? reasonId : undefined} disabled={noOffer || inPlan} onClick={onAdd}>
+        <Icon name="plus" size={17} />
+        {inPlan ? t("In your plan","موجود في الخطة") : t("Add to plan","أضف للخطة")}
       </button>}
       {canShop && <PurchaseNote product={product} id={reasonId} />}
       {onCompare && <button type="button" className="secondary product-action" aria-pressed={compared}
