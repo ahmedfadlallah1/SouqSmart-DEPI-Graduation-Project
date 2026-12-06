@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
-import { getProductIllustration } from "../productGalleryMedia.mjs";
+import Icon from "./Icon.jsx";
 import { boundView, clamp, containSize, gestureCenter, gestureDistance, hoverLens, zoomAt } from "./galleryGeometry.mjs";
 import "../styles/product-gallery.css";
 
@@ -22,12 +22,13 @@ function pixelHeight(entry) {
 export default function ProductGallery({ product, media = [] }) {
   const { t, ar, nf } = usePrefs();
   const titleId = useId();
+  const valid = media.filter(entry => entry?.src);
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(neutral);
   const [lens, setLens] = useState(null);
   const [failedLarge, setFailedLarge] = useState(null);
-  const [failedPreviews, setFailedPreviews] = useState(() => new Set());
+  const [failedPreview, setFailedPreview] = useState(null);
   const dialog = useRef(null);
   const trigger = useRef(null);
   const preview = useRef(null);
@@ -36,16 +37,7 @@ export default function ProductGallery({ product, media = [] }) {
   const closeTouch = useRef(null);
   const pointerMap = useRef(new Map());
   const gesture = useRef(null);
-  const available = media.filter(entry => entry?.src && !failedPreviews.has(entry.src));
-  const valid = available.length ? available : [getProductIllustration(product)];
-  const activeIndex = index < valid.length ? index : 0;
-  const current = valid[activeIndex];
-  function failPreview() {
-    if (current.categoryFallback) return;
-    setFailedPreviews(previous => new Set([...previous, current.src]));
-    setLens(null);
-    setFailedLarge(null);
-  }
+  const current = valid[index] || valid[0];
   const largeSource = source(current);
   const displaySource = largeSource && failedLarge !== largeSource ? largeSource : current?.src;
   const zoomable = Boolean(displaySource);
@@ -163,7 +155,7 @@ export default function ProductGallery({ product, media = [] }) {
     const dx = event.clientX - g.start.x;
     const dy = event.clientY - g.start.y;
     if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.25)
-      changeImage(activeIndex + ((dx < 0) !== ar ? 1 : -1));
+      changeImage(index + ((dx < 0) !== ar ? 1 : -1));
   }
 
   function dismiss() {
@@ -190,7 +182,15 @@ export default function ProductGallery({ product, media = [] }) {
     if (event.key === "Escape") return;
     if (valid.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
     event.preventDefault();
-    changeImage(activeIndex + ((event.key === "ArrowRight") !== ar ? 1 : -1));
+    changeImage(index + ((event.key === "ArrowRight") !== ar ? 1 : -1));
+  }
+
+  if (!current || failedPreview === current.src) {
+    const icon = {phones: "phone", laptops: "laptop", headphones: "headphones"}[product.category] || "logo";
+    return <div className="gallery-empty" aria-label={t("Product images", "صور المنتج")}>
+      <Icon name={icon} size={58} />
+      <p>{t("No approved image available for this version", "مفيش صورة معتمدة للنسخة دي")}</p>
+    </div>;
   }
 
   const pictureLabel = (ar ? current.altAr : null) || current.alt || product.name;
@@ -207,7 +207,7 @@ export default function ProductGallery({ product, media = [] }) {
         onClick={() => {setLens(null); setOpen(true);}}>
         <img ref={preview} src={current.src} alt={pictureLabel} className="gallery-preview" fetchPriority="high"
           decoding="async" draggable="false" referrerPolicy="no-referrer"
-          onError={failPreview} />
+          onError={() => {setFailedPreview(current.src); setLens(null);}} />
         <span className="gallery-expand" aria-hidden="true">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65">
             <path d="M15 3h6v6M9 21H3v-6M21 3l-6 6M3 21l6-6"/>
@@ -233,7 +233,7 @@ export default function ProductGallery({ product, media = [] }) {
       </figcaption>}
     </figure>
     {valid.length > 1 && <div className="gallery-thumbs" aria-label={t("Product images", "صور المنتج")}>
-      {valid.map((entry, n) => <button type="button" key={entry.src} aria-pressed={activeIndex === n}
+      {valid.map((entry, n) => <button type="button" key={entry.src} aria-pressed={index === n}
         aria-label={t("View image " + nf(n + 1), "عرض الصورة " + nf(n + 1))}
         onClick={() => changeImage(n)}>
         <img src={entry.src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable="false" />
@@ -257,15 +257,15 @@ export default function ProductGallery({ product, media = [] }) {
             className="gallery-dialog-photo"
             onError={() => {
               if (source(current) && failedLarge !== source(current)) setFailedLarge(source(current));
-              else { dismiss(); failPreview(); }
+              else { dismiss(); setFailedPreview(current.src); }
             }}
             style={{transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`}} />
         </div>
         {(valid.length > 1 || zoomable) && <footer className="gallery-dialog-tools">
           {valid.length > 1 && <>
-            <button type="button" onClick={() => changeImage(activeIndex - 1)}>{t("Previous", "السابقة")}</button>
-            <span aria-live="polite">{nf(activeIndex + 1)} / {nf(valid.length)}</span>
-            <button type="button" onClick={() => changeImage(activeIndex + 1)}>{t("Next", "التالية")}</button>
+            <button type="button" onClick={() => changeImage(index - 1)}>{t("Previous", "السابقة")}</button>
+            <span aria-live="polite">{nf(index + 1)} / {nf(valid.length)}</span>
+            <button type="button" onClick={() => changeImage(index + 1)}>{t("Next", "التالية")}</button>
           </>}
           {zoomable && <>
             <button type="button" aria-label={t("Zoom out", "تصغير")} onClick={() => zoomButton(-0.5)}>−</button>
