@@ -41,6 +41,12 @@
   text-underline-offset: .2em;
   overflow-wrap: anywhere;
 }
+.store-offer-recovery { flex-basis:100%; min-width:0; font-size:.82rem; color:var(--muted); }
+.store-offer-recovery summary { cursor:pointer; color:var(--text); text-decoration:underline; text-underline-offset:.2em; }
+.store-offer-recovery > span { display:block; margin-block:.3rem; overflow-wrap:anywhere; }
+.store-offer-recovery a { display:inline-flex; align-items:center; min-height:32px; text-decoration:underline; }
+.store-offer-alternate { display:block; margin-block:.2rem; }
+.store-offer-alert { flex-basis:100%; font-size:.86rem; color:var(--muted); }
 .store-offer-disclosure { font-size: .78rem; overflow-wrap: anywhere; }
 .chat-price-sources .store-offer-outbound { margin-block: .15rem .4rem; }
 

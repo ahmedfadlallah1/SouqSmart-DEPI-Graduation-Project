@@ -4,6 +4,7 @@ import { verifiedPrice, stockStatus } from "../catalogOffer.mjs";
 import CatalogEvidence from "../components/CatalogEvidence.jsx";
 import ProductGallery from "../components/ProductGallery.jsx";
 import StoreOfferLink from "../components/StoreOfferLink.jsx";
+import { hasObservedOfferTimeout } from "../offerNavigation.mjs";
 import { usePrefs } from "../preferences.jsx";
 import { getProductGalleryMedia } from "../productGalleryMedia.mjs";
 import "../styles/product-page.css";
@@ -15,14 +16,16 @@ function RetailerPrice({ product, offer, children }) {
   const byFeed = offer?.updated_by_feed ?? Boolean(product.price_feed_updated_at);
   const checked = offer?.checked_on ?? product.price_feed_updated_at ?? product.price_checked_on;
   const store = offer?.store ?? product.price_store;
-  const stock = offer?.stock ?? stockStatus(product);
+  const linkTimedOut = hasObservedOfferTimeout(offer?.url ?? product.price_url);
+  const stock = linkTimedOut ? "unknown" : (offer?.stock ?? stockStatus(product));
   const checkedWithSource = Boolean(checked && store && (offer?.url || product.price_url));
   const [englishNote, arabicNote] = (!offer || offer.id === "catalog" ? product.price_note ?? "" : "").split(" | ");
   const sourceNote = ar ? arabicNote || englishNote : englishNote;
   return <>
     <p className="detail-price"><bdi>{amount != null ? price(amount) : t("Price not verified", "السعر غير متحقق منه")}</bdi></p>
     <div className="detail-offer-status">
-      {amount != null && <span className="status-chip ok">{t("Verified price","سعر موثّق")}</span>}
+      {amount != null && <span className={"status-chip " + (linkTimedOut ? "neutral" : "ok")}>
+        {linkTimedOut ? t("Last recorded price","آخر سعر مسجّل") : t("Verified price","سعر موثّق")}</span>}
       <span className={"status-chip " + (stock==="in_stock" && checkedWithSource ? "ok" : stock==="out_of_stock" && checkedWithSource ? "bad" : "neutral")}>
         {stock === "in_stock" && checkedWithSource ? t("In stock at retailer","متوفر عند المتجر") :
           stock === "out_of_stock" && checkedWithSource ? t("Out of stock at retailer","غير متوفر عند المتجر") :
@@ -125,7 +128,7 @@ export default function ProductPage({ id }) {
         <section className="detail-buy" aria-labelledby="retailer-offer">
           <h2 id="retailer-offer">{t("Retailer offer","عرض المتجر")}</h2>
           <RetailerPrice product={product} offer={offer}>
-          {offer ? <div className="detail-buy-actions"><StoreOfferLink productId={id} offerId={offer.id} url={offer.url} placement="product_details" />
+          {offer ? <div className="detail-buy-actions"><StoreOfferLink productId={id} offerId={offer.id} url={offer.url} model={product.name} variant={product.spec_variant} placement="product_details" />
             <p>{t("Payment and delivery are handled by the retailer.","الدفع والتوصيل عند المتجر.")}</p>
             {offers.length > 1 && <button type="button" className="secondary" onClick={()=>document.getElementById("retailer-list")?.scrollIntoView()}>
               {t("See all known offers","شوف كل العروض المسجّلة")}</button>}
@@ -143,7 +146,7 @@ export default function ProductPage({ id }) {
           t("Sorted by item price when available. Shipping may change the total.","الترتيب حسب سعر المنتج لو متاح. الشحن ممكن يغيّر الإجمالي.")}</p>
         <ul className="detail-offers">{offers.map(item => <li key={item.id}>
           <RetailerPrice product={product} offer={item} />
-          <StoreOfferLink productId={id} offerId={item.id} url={item.url} placement="product_details" />
+          <StoreOfferLink productId={id} offerId={item.id} url={item.url} model={product.name} variant={product.spec_variant} placement="product_details" />
         </li>)}</ul>
       </section>}
       <Hardware product={product} />

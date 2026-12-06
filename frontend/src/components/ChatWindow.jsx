@@ -455,7 +455,7 @@ export default function ChatWindow({ userId, user, focusComposer }) {
                         {t("Last checked:","آخر تحقق:")} <bdi>{date(source.checked_on, source.checked_on.includes("T"))}
                           {source.checked_on.includes("T") && " UTC"}</bdi>
                       </small>}
-                      <StoreOfferLink productId={source.product_id} offerId={source.offer_id} url={source.url} placement="chat" compact />
+                      <StoreOfferLink productId={source.product_id} offerId={source.offer_id} url={source.url} model={source.name || source.product_name || source.product} variant={source.variant} placement="chat" compact />
                     </li>)}
                 </ul>
               </section>}

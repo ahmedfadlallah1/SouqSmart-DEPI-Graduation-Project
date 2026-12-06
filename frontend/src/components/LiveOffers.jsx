@@ -1,5 +1,6 @@
 import { usePrefs } from "../preferences.jsx";
 import MerchantMark from "./MerchantMark.jsx";
+import StoreOfferLink from "./StoreOfferLink.jsx";
 import "../styles/live-offers.css";
 
 export default function LiveOffers({ search, onChoose, busy }) {
@@ -49,8 +50,7 @@ export default function LiveOffers({ search, onChoose, busy }) {
           <small>{t("Checked:", "آخر تحقق:")} <bdi>{date(offer.checked_at, true)} UTC</bdi></small>
           {!offer.condition && <small>{t("Item condition not confirmed · not ranked", "حالة الجهاز غير مؤكدة · خارج الترتيب")}</small>}
           {offer.conditional && <small>{t("Conditional price · not ranked", "السعر مشروط · خارج الترتيب")}{offer.terms && <> · <bdi>{offer.terms}</bdi></>}</small>}
-          <a className="market-cta" href={offer.url} target="_blank" rel="noopener noreferrer">
-            {t("View offer", "شوف العرض")}<span aria-hidden="true">↗</span></a>
+          <StoreOfferLink url={offer.url} model={search.model} variant={search.variant} placement="chat" compact track={false} className="market-cta" />
         </li>)}
       </ul>
       <footer className="market-source">

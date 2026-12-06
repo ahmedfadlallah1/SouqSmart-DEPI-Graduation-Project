@@ -38,6 +38,7 @@
 .detail-buy-actions .store-offer-outbound { display:grid; }
 .detail-buy-actions .store-offer-link { min-block-size:44px; justify-content:center; background:var(--primary); color:white; text-decoration:none; border:1px solid transparent; }
 .detail-buy-actions .store-offer-link:hover { opacity:.92; }
+.detail-buy-actions .store-offer-retry { justify-self:start; min-block-size:36px; text-decoration:underline; }
 .detail-terms { font-size:.83rem; color:var(--muted); }
 .detail-terms summary { cursor:pointer; }
 .detail-terms p { margin:.25rem 0 .65rem; }

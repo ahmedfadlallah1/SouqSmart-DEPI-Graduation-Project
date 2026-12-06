@@ -32,7 +32,7 @@ export default function CatalogEvidence({ product, placement = "product_details"
       <ProductOffer product={product} showStoreLink={false} />
       {product.price_store && <span className="small">{t("Seller", "المتجر")}: <bdi>{product.price_store}</bdi></span>}
       {localNote(product.price_note, ar) && <span className="small" dir="auto">{localNote(product.price_note, ar)}</span>}
-      {verifiedPrice(product) != null && <StoreOfferLink productId={product.id} url={product.price_url} placement={placement} compact />}
+      {verifiedPrice(product) != null && <StoreOfferLink productId={product.id} url={product.price_url} model={product.name} variant={product.spec_variant} placement={placement} compact />}
       {product.price_checked_on && <span className="small">{t("Last checked", "آخر تحقق")}: <bdi>{date(product.price_checked_on)}</bdi></span>}
     </li>}
     <li>
