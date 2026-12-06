@@ -79,29 +79,65 @@ const mediaByName = new Map([
   ]],
 ]);
 
-// The catalog's older AirPods Pro 2 reference predates the USB-C hardware revision
-// sold by the current listing. Do not carry this Lightning image into the detail gallery.
-const omitted = new Set(["Apple AirPods Pro 2"]);
+const retailImageHosts = new Map([
+  ["compumarts.com", new Set(["compumarts.com", "cdn.shopify.com"])],
+  ["2b.com.eg", new Set(["2b.com.eg"])],
+  ["jumia.com.eg", new Set(["eg.jumia.is"])],
+  ["cairovolt.com", new Set(["cairovolt.com"])],
+]);
+
+export function getRetailerGalleryImage(art) {
+  if (art?.kind !== "retailer" || !art.imageUrl || !art.source) return null;
+  try {
+    const img = new URL(art.imageUrl), page = new URL(art.source);
+    if ([img, page].some(u => u.protocol !== "https:" || u.username || u.password || u.port)) return null;
+    const host = value => value.replace(/^www\./, "");
+    const store = host(page.hostname);
+    if (!retailImageHosts.get(store)?.has(host(img.hostname))) return null;
+    if (img.hostname === "cdn.shopify.com" && !img.pathname.startsWith("/s/files/1/0622/7050/5109/files/")) return null;
+    // Load the original merchant-hosted image directly; do not scrape, mirror or
+    // proxy arbitrary image URLs. Keep the thumbnail already used in the catalog.
+    const large = new URL(img.href);
+    if (store === "compumarts.com" && img.hostname === "cdn.shopify.com") large.searchParams.set("width", "1500");
+    if (store === "jumia.com.eg") large.pathname = large.pathname.replace("/150x150/", "/680x680/");
+    return {
+      src: img.href, largeSrc: large.href !== img.href ? large.href : undefined,
+      alt: art.name, altAr: art.name, illustrative: false, retailer: true,
+      sourceUrl: page.href,
+      modelNote: "Photo provided by the retailer for this listing.",
+      modelNoteAr: "صورة من صفحة العرض الأصلية عند المتجر.",
+    };
+  } catch {
+    return null;
+  }
+}
+const airPodsReference = {
+  ...catalogArt["31"], referenceVariant: true,
+  modelNote: "AirPods Pro (2nd generation) reference photo. The pictured case is the earlier Lightning version; the retailer offer is USB-C.",
+  modelNoteAr: "صورة مرجعية حقيقية لـ AirPods Pro الجيل التاني. العلبة في الصورة إصدار Lightning الأقدم، وعرض المتجر USB‑C.",
+};
 
 export function getProductGalleryMedia(product) {
-  const art = artByName.get(product?.name);
-  if (!art || product.brand !== art.brand || product.category !== art.category || omitted.has(art.name)) return [];
+  let art = artByName.get(product?.name);
+  if (!art || product.brand !== art.brand || product.category !== art.category) return [];
   if (art.name === "Apple MacBook Air M2" && product.screen_inches != null && Number(product.screen_inches) !== 13.6) return [];
   if (mediaByName.has(art.name)) return mediaByName.get(art.name);
-  // Unlicensed retailer thumbnails stay in the pre-existing catalog only.
+  if (art.name === "Apple AirPods Pro 2") art = {...art, ...airPodsReference};
+  const retailerImage = getRetailerGalleryImage(art);
+  if (retailerImage) return [retailerImage];
   if (!art.file || !["photo", "illustration"].includes(art.kind)) return [];
 
   const illustrative = art.kind === "illustration";
-  const modelNote = art.referenceModel ? "Reference model: " + art.referenceModel :
-    !illustrative ? "Model reference photo; the retailer's finish and configuration are not verified from this image." : undefined;
-  const modelNoteAr = art.referenceModel ? "الموديل المرجعي: " + art.referenceModel :
-    !illustrative ? "صورة مرجعية للموديل؛ الصورة لا تؤكد لون أو مواصفات النسخة المعروضة عند المتجر." : undefined;
+  const modelNote = art.modelNote ?? (art.referenceModel ? "Reference model: " + art.referenceModel :
+    !illustrative ? "Model reference photo; the retailer's finish and configuration are not verified from this image." : undefined);
+  const modelNoteAr = art.modelNoteAr ?? (art.referenceModel ? "الموديل المرجعي: " + art.referenceModel :
+    !illustrative ? "صورة مرجعية للموديل؛ الصورة لا تؤكد لون أو مواصفات النسخة المعروضة عند المتجر." : undefined);
   return [{
     src: base + "product-media/" + art.file,
     width: art.width ?? 440, height: art.height ?? 330,
     alt: illustrative ? art.name + " illustration" : art.name,
     altAr: illustrative ? "صورة توضيحية لـ " + art.name : art.name,
-    illustrative, sourceUrl: art.source, sourceName: art.author,
+    illustrative, referenceVariant: art.referenceVariant, sourceUrl: art.source, sourceName: art.author,
     license: art.license, licenseUrl: art.licenseUrl,
     changes: art.author ? "Resized for the catalog." : undefined,
     changesAr: art.author ? "تم تصغير الصورة للكتالوج." : undefined,
