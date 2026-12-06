@@ -14,7 +14,7 @@ test("gallery covers the audited catalog without inventing imagery", () => {
     onePhoto: sets.filter(set => set.length === 1 && isPhoto(set)).length,
     illustrated: sets.filter(set => set.length && !isPhoto(set)).length,
     unavailable: sets.filter(set => set.length === 0).length,
-  }, { multi: 2, onePhoto: 4, illustrated: 33, unavailable: 15 });
+  }, { multi: 3, onePhoto: 6, illustrated: 33, unavailable: 12 });
   assert.equal(Object.values(catalogArt).filter(row => row.kind === "retailer").length, 14);
 });
 
@@ -23,7 +23,9 @@ test("no cross-model photo, old Pro 2 port photo, or retailer hotlink", () => {
   assert.deepEqual(getProductGalleryMedia({ ...byName("Samsung Galaxy A56 5G"), brand: "Other" }), []);
   assert.deepEqual(getProductGalleryMedia(byName("Apple AirPods Pro 2")), []);
   for (const art of Object.values(catalogArt).filter(row => row.kind === "retailer")) {
-    assert.deepEqual(getProductGalleryMedia(art), [], art.name);
+    const images = getProductGalleryMedia(art);
+    if (["Samsung Galaxy A07 4G", "Samsung Galaxy A37 5G", "Xiaomi Redmi Note 15 4G"].includes(art.name)) assert.ok(isPhoto(images), art.name);
+    else assert.deepEqual(images, [], art.name);
   }
 });
 
@@ -43,11 +45,15 @@ test("distinct high-res photos preserve credits and use light served previews", 
         assert.ok(!assets.has(path));
         assets.add(path);
         const file = readFileSync(new URL("../public" + path, import.meta.url));
-        assert.equal(file.toString("ascii", 0, 4), "RIFF");
-        assert.equal(file.toString("ascii", 8, 12), "WEBP");
-        assert.ok(file.length < (path === media.src ? 48_000 : 380_000), path);
+        if (path.endsWith(".jpg")) {
+          assert.equal(file.subarray(0, 3).toString("hex"), "ffd8ff");
+        } else {
+          assert.equal(file.toString("ascii", 0, 4), "RIFF");
+          assert.equal(file.toString("ascii", 8, 12), "WEBP");
+        }
+        assert.ok(file.length < (path === media.src ? 48_000 : path.endsWith(".jpg") ? 500_000 : 380_000), path);
       }
     }
   }
-  assert.equal(assets.size, 14);
+  assert.equal(assets.size, 22);
 });
