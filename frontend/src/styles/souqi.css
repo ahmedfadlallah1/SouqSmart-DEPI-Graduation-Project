@@ -13,12 +13,12 @@
   left:max(16px,env(safe-area-inset-left)); right:auto; bottom:auto;
   align-items:flex-start;
 }
-.souqi:is([data-concealed],[data-yield]:not([data-top],[data-manual])) { opacity:0; visibility:hidden; }
-.souqi:is([data-concealed],[data-yield]:not([data-top],[data-manual])) :is(.souqi-trigger,.souqi-bubble) {
+.souqi[data-concealed] { opacity:0; visibility:hidden; }
+.souqi[data-concealed] :is(.souqi-trigger,.souqi-bubble) {
   pointer-events:none;
 }
 .souqi[data-stage="intro-dock"] { animation:souqi-dock-peek .24s ease-out both; }
-.souqi[data-stage="dock-out"]:not([data-yield]) { animation:souqi-dock-out .22s ease-in both; }
+.souqi[data-stage="dock-out"] { animation:souqi-dock-out .22s ease-in both; }
 .souqi[data-stage="hello"] { animation:souqi-top-peek .24s ease-out both; }
 .souqi[data-stage="hello-out"] { animation:souqi-top-out .22s ease-in both; }
 .souqi[data-stage="hello"] .souqi-arm { animation:souqi-wave .82s .24s ease-in-out 1; }
@@ -46,6 +46,30 @@
 .souqi-trigger, .souqi-bubble { pointer-events:auto; }
 .souqi-art { display:block; width:76px; height:auto; overflow:visible; }
 .souqi-arm { transform-box:view-box; transform-origin:58px 66px; }
+.souqi-eye { transform-box:fill-box; transform-origin:center; }
+.souqi[data-stage="dock"][data-resting] .souqi-art {
+  animation:souqi-idle-bob 3.4s .35s ease-in-out 1;
+}
+.souqi[data-stage="dock"][data-resting] .souqi-arm {
+  animation:souqi-idle-wave .72s 1.28s ease-in-out 1;
+}
+.souqi[data-stage="dock"][data-resting] .souqi-eye {
+  animation:souqi-wink .34s 2.35s ease-in-out 1;
+}
+@keyframes souqi-idle-bob {
+  0%,55%,100% { transform:translateY(0); }
+  28% { transform:translateY(-4px); }
+  77% { transform:translateY(-2px); }
+}
+@keyframes souqi-idle-wave {
+  0%,100% { transform:rotate(0); }
+  28%,72% { transform:rotate(-9deg); }
+  50% { transform:rotate(6deg); }
+}
+@keyframes souqi-wink {
+  0%,100% { transform:scaleY(1); }
+  42%,58% { transform:scaleY(.14); }
+}
 .souqi-bubble {
   position:absolute; right:calc(100% + 10px); bottom:6px;
   box-sizing:border-box; width:min(250px,calc(100vw - 105px));
@@ -54,6 +78,9 @@
   padding:12px; text-align:start;
 }
 .souqi[data-top] .souqi-bubble { left:calc(100% + 8px); right:auto; top:4px; bottom:auto; }
+/* Keep the hover panel reachable across the small gap from the robot. */
+.souqi-bubble::after { content:""; position:absolute; left:100%; bottom:0; width:12px; height:44px; }
+.souqi[data-top] .souqi-bubble::after { left:auto; right:100%; bottom:auto; top:0; }
 .souqi-bubble p { margin:0 0 10px; padding-inline-end:22px; color:inherit; font-size:.89rem; line-height:1.5; }
 .souqi .souqi-close {
   position:absolute; inset-inline-end:4px; inset-block-start:4px;
@@ -70,11 +97,12 @@
 @media (max-width:640px) {
   .souqi:not([data-top]) { right:max(8px,env(safe-area-inset-right)); bottom:max(8px,env(safe-area-inset-bottom)); }
   .souqi[data-top] { left:max(8px,env(safe-area-inset-left)); }
-  .souqi-art { width:49px; }
+  .souqi-art { width:46px; }
   .souqi-bubble { width:min(226px,calc(100vw - 76px)); padding:10px; }
   .souqi a.souqi-chat { min-height:42px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .souqi { transition:none; }
-  .souqi[data-stage], .souqi[data-stage] .souqi-arm { animation:none; }
+  .souqi[data-stage], .souqi[data-stage] :is(.souqi-arm,.souqi-art,.souqi-eye),
+  .souqi[data-stage="dock"][data-resting] :is(.souqi-arm,.souqi-art,.souqi-eye) { animation:none; }
 }
