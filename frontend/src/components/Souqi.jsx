@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePrefs } from "../preferences.jsx";
+import { easeSouqiPosition, souqiScrollTarget } from "../souqiMotion.mjs";
 import "../styles/souqi.css";
 
 let greetedThisPageLoad = false;
@@ -116,39 +117,47 @@ export default function Souqi() {
   useEffect(() => {
     const mascot = widget.current;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let previous = Math.max(0, window.scrollY);
-    let frame = 0, settle = 0;
-    const atRest = () => { delete mascot.dataset.glide; };
-    function update() {
-      frame = 0;
-      const current = Math.max(0, window.scrollY);
-      const delta = current - previous;
-      if (Math.abs(delta) < 5 && current !== 0) return;
-      previous = current;
-      window.clearTimeout(settle);
-      if (preference.matches || document.hidden ||
-          mascot.contains(document.activeElement) ||
-          (matchMedia("(hover: hover)").matches && mascot.matches(":hover"))) return;
-      if (current === 0) atRest();
-      else mascot.dataset.glide = delta > 0 ? "up" : "down";
-      settle = window.setTimeout(atRest, 850);
+    const canHover = window.matchMedia("(hover: hover)");
+    let lastScroll = Math.max(0, window.scrollY);
+    let lastInput = performance.now(), lastFrame = 0, frame = 0;
+    let position = 0, target = 0;
+
+    function update(now) {
+      const elapsed = lastFrame ? now - lastFrame : 16;
+      lastFrame = now;
+      const paused = mascot.contains(document.activeElement) || (canHover.matches && mascot.matches(":hover"));
+      if (paused || now - lastInput > 130) target = 0;
+      position = easeSouqiPosition(position, target, elapsed);
+      mascot.style.setProperty("--souqi-rise", `${position.toFixed(2)}px`);
+      frame = position === target && target === 0 ? 0 : window.requestAnimationFrame(update);
+      if (!frame) lastFrame = 0;
     }
+
     function onScroll() {
-      if (!frame && !preference.matches) frame = window.requestAnimationFrame(update);
+      const now = performance.now();
+      const next = Math.max(0, window.scrollY);
+      target = souqiScrollTarget(next - lastScroll, now - lastInput, window.innerWidth <= 640, next === 0);
+      lastScroll = next;
+      lastInput = now;
+      if (!frame && !preference.matches && !document.hidden && (target || position)) frame = window.requestAnimationFrame(update);
     }
-    function syncPreference() {
+
+    function reset() {
       window.cancelAnimationFrame(frame);
-      window.clearTimeout(settle);
-      frame = 0;
-      previous = Math.max(0, window.scrollY);
-      atRest();
+      frame = lastFrame = position = target = 0;
+      lastScroll = Math.max(0, window.scrollY);
+      lastInput = performance.now();
+      mascot.style.removeProperty("--souqi-rise");
     }
+
     window.addEventListener("scroll", onScroll, { passive:true });
-    preference.addEventListener("change", syncPreference);
+    preference.addEventListener("change", reset);
+    document.addEventListener("visibilitychange", reset);
     return () => {
       window.removeEventListener("scroll", onScroll);
-      preference.removeEventListener("change", syncPreference);
-      syncPreference();
+      preference.removeEventListener("change", reset);
+      document.removeEventListener("visibilitychange", reset);
+      reset();
     };
   }, []);
 
@@ -171,7 +180,7 @@ export default function Souqi() {
         .filter(rect => rect.width && rect.height && rect.left < left + width + padding &&
           rect.right > left - padding && rect.bottom > 74 && rect.top < viewportHeight);
       // Check both ends of the directional glide before setting the dock.
-      const glide = viewport.clientWidth <= 640 ? 34 : 86;
+      const glide = viewport.clientWidth <= 640 ? 14 : 28;
       let rise = 0;
       for (const rect of nearby.sort((a, b) => b.bottom - a.bottom)) {
         if (rect.top < bottom - rise + padding && rect.bottom > bottom - rise - height - glide - padding) {

@@ -1,8 +1,8 @@
 .souqi-viewport {
   position:fixed; inset:0; z-index:4; overflow:clip; pointer-events:none;
 }
-.souqi[data-glide="up"] { --souqi-rise:-86px; }
-.souqi[data-glide="down"] { --souqi-rise:-9px; }
+
+
 @keyframes souqi-enter {
   from { opacity:0; transform:translate(var(--souqi-inset),12px) scale(.86); }
   67% { opacity:1; transform:translate(calc(var(--souqi-inset) * -.08),-7px) scale(1.035); }
@@ -17,7 +17,7 @@
   --souqi-inset:90px;
   position:absolute; transform:translateY(var(--souqi-rise,0px));
   translate:0 var(--souqi-clearance,0px);
-  transition:transform .44s cubic-bezier(.2,.75,.3,1);
+  transition:translate .24s cubic-bezier(.2,.75,.3,1), opacity .14s ease, visibility .14s ease;
   inset-inline-end:max(20px,env(safe-area-inset-right));
   inset-block-end:max(18px,env(safe-area-inset-bottom));
   display:flex; align-items:flex-end;
@@ -38,7 +38,8 @@
   cursor:pointer; -webkit-tap-highlight-color:transparent;
 }
 .souqi-trigger, .souqi-bubble { pointer-events:auto; }
-.souqi[data-yield]:not([data-peek]) { visibility:hidden; }
+.souqi[data-yield]:not([data-peek]) { opacity:0; visibility:hidden; }
+.souqi[data-yield]:not([data-peek]) :is(.souqi-trigger,.souqi-bubble) { pointer-events:none; }
 .souqi-art { display:block; width:82px; height:auto; overflow:visible; animation:souqi-enter .78s cubic-bezier(.22,.65,.3,1) both; }
 .souqi-arm { transform-box:view-box; transform-origin:58px 66px; }
 .souqi-bubble {
@@ -73,17 +74,13 @@
   .souqi, [dir="rtl"] .souqi { inset-inline-end:max(7px,env(safe-area-inset-right)); inset-block-end:max(8px,env(safe-area-inset-bottom)); }
   [dir="rtl"] .souqi { inset-inline-end:max(7px,env(safe-area-inset-left)); }
   .souqi-art { width:50px; }
-  .souqi[data-glide="up"] { --souqi-rise:-34px; }
-  .souqi[data-glide="down"] { --souqi-rise:-4px; }
+
+
   .souqi-bubble { width:min(240px,calc(100vw - 77px)); inset-inline-end:calc(100% + 10px); inset-block-end:3px; padding:11px; }
   .souqi a.souqi-chat { min-height:42px; }
 }
 .souqi[data-peek] {
-  --souqi-peek-y:clamp(-660px,calc(245px - 100vh),-86px);
-  --souqi-peek-y:clamp(-660px,calc(245px - 100dvh),-86px);
   animation:souqi-peek 6.5s both;
-  translate:none;
-  transition:none;
 }
 .souqi[data-peek] .souqi-art { animation:none; }
 .souqi[data-peek] .souqi-bubble:not([hidden]) { animation:souqi-peek-message 6.5s both; }
@@ -92,14 +89,7 @@
 .souqi[data-peek]:has(.souqi-bubble:hover),
 .souqi[data-peek] .souqi-bubble:hover { animation-play-state:paused; }
 
-@keyframes souqi-peek {
-  0%,4% { opacity:0; transform:translate(var(--souqi-inset),var(--souqi-peek-y)) rotate(9deg); }
-  14% { opacity:1; transform:translate(0,var(--souqi-peek-y)) rotate(0); }
-  81% { opacity:1; transform:translate(0,var(--souqi-peek-y)) rotate(0); }
-  89% { opacity:0; transform:translate(var(--souqi-inset),var(--souqi-peek-y)) rotate(9deg); }
-  91% { opacity:0; transform:translate(var(--souqi-inset),10px); }
-  100% { opacity:1; transform:translate(0,0); }
-}
+@keyframes souqi-peek { from { opacity:.96; } 14%, to { opacity:1; } }
 @keyframes souqi-peek-message {
   0%,11% { visibility:hidden; opacity:0; transform:translateX(calc(var(--souqi-inset) * .12)); }
   18%,77% { visibility:visible; opacity:1; transform:translateX(0); }
