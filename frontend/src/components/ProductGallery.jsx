@@ -189,6 +189,7 @@ export default function ProductGallery({ product, media = [] }) {
     const icon = {phones: "phone", laptops: "laptop", headphones: "headphones"}[product.category] || "logo";
     return <div className="gallery-empty" aria-label={t("Product images", "صور المنتج")}>
       <Icon name={icon} size={58} />
+      {current?.retailer && <a href={current.sourceUrl} target="_blank" rel="noreferrer">{t("View product photo at the retailer", "شوف صورة المنتج عند المتجر")}</a>}
       <p>{t("No approved image available for this version", "مفيش صورة معتمدة للنسخة دي")}</p>
     </div>;
   }
