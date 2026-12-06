@@ -14,8 +14,8 @@ function photo(slug, id, author, alt, altAr, zoom, preview, original, options = 
   const [previewWidth, previewHeight] = preview;
   const [originalWidth, originalHeight] = original;
   return {
-    src: base + "product-gallery/" + slug + "-preview.webp",
-    largeSrc: base + "product-gallery/" + slug + "-zoom.webp",
+    src: base + "product-gallery/" + slug + "-preview." + (options.extension ?? "webp"),
+    largeSrc: base + "product-gallery/" + slug + "-zoom." + (options.extension ?? "webp"),
     width, height, previewWidth, previewHeight, originalWidth, originalHeight, alt, altAr,
     illustrative: false, sourceUrl: commons + id, sourceName: author,
     license: "CC BY-SA 4.0", licenseUrl: ccBySa, changes, changesAr, ...options,
@@ -30,7 +30,31 @@ const phoneNotes = {
   modelNote: "Actual Galaxy A56 5G in a lighter finish; the store offer may be Graphite. The photo does not verify memory or storage.",
   modelNoteAr: "صورة حقيقية لـ Galaxy A56 5G بلون أفتح؛ عرض المتجر ممكن يكون بلون Graphite. الصورة مش دليل على سعة الرام أو التخزين.",
 };
+const ccBy = "https://creativecommons.org/licenses/by/4.0/";
+const redmiNotes = {
+  extension: "jpg",
+  modelNote: "Actual black Redmi Note 15 4G. Storage capacity isn't visible in the photos.",
+  modelNoteAr: "صور حقيقية لـ Redmi Note 15 4G الأسود. سعة التخزين مش باينة في الصور.",
+};
 const mediaByName = new Map([
+  ["Samsung Galaxy A37 5G", [
+    photo("a37", "Galaxy_A37_front.jpg", "Maksdroider", "Galaxy A37 5G SM-A376B/DS photographed from the front", "صورة حقيقية لواجهة Galaxy A37 5G SM-A376B/DS", [1350,2400], [428,760], [1741,3095], {
+      extension: "jpg", license: "CC BY 4.0", licenseUrl: ccBy,
+      modelNote: "Actual Galaxy A37 5G. This front photo does not show the retailer's Graygreen finish or verify the storage.",
+      modelNoteAr: "صورة حقيقية لـ Galaxy A37 5G من الأمام. لون النسخة المعروضة وسعة التخزين مش ظاهرين في الصورة.",
+    }),
+  ]],
+  ["Samsung Galaxy A07 4G", [
+    photo("a07", "Samsung_Galaxy_A07_2026.jpg", "Captainmorlypogi1959", "Galaxy A07 4G photographed on a Samsung display stand", "صورة حقيقية لـ Galaxy A07 4G على حامل عرض", [1800,2400], [570,760], [6120,8160], {
+      extension: "jpg",
+      modelNote: "Actual Galaxy A07 4G display unit. The display sign is not the price or color of this retailer's offer.",
+      modelNoteAr: "صورة حقيقية لـ Galaxy A07 4G معروض في محل. اللافتة في الصورة مش سعر ولا لون العرض الحالي.",
+    }),
+  ]],
+  ["Xiaomi Redmi Note 15 4G", [
+    photo("redmi-back", "REDMI_Note_15_back.jpg", "Maksdroider", "Black Redmi Note 15 4G rear and camera module", "ظهر Redmi Note 15 4G الأسود والكاميرات", [2400,1800], [760,570], [4096,3072], redmiNotes),
+    photo("redmi-front", "REDMI_Note_15_front.jpg", "Maksdroider", "Redmi Note 15 4G front and display", "واجهة Redmi Note 15 4G والشاشة", [2400,1800], [760,570], [4096,3072], redmiNotes),
+  ]],
   ["Apple MacBook Air M2", [
     photo("macbook-air-m2-keyboard", "MacBook_Air_(A2681)_Interface.jpg", "メイド理世", "MacBook Air M2 A2681 open with keyboard and display", "MacBook Air M2 A2681 مفتوح مع لوحة المفاتيح والشاشة", [2400,1800], [760,570], [4080,3060], laptopNotes),
     photo("macbook-air-m2-lid", "MacBook_Air_(A2681)_front.jpg", "メイド理世", "MacBook Air M2 A2681 top lid", "الغطاء العلوي لـ MacBook Air M2 A2681", [2400,1348], [760,427], [4080,2292], laptopNotes),
